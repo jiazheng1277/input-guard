@@ -149,6 +149,7 @@ class Panel:
         send(win, "setHasShadow:", True, ret=None)
         send(win, "setReleasedWhenClosed:", False, ret=None)
         send(win, "setHidesOnDeactivate:", False, ret=None)
+        send(win, "setIgnoresMouseEvents:", False, ret=None)   # 明确说要接收点击，否则点在透明处会穿到后面的窗口
         send(win, "setAnimationBehavior:", 2, ret=None)
         self.win = win
         self.wear(saved_skin())

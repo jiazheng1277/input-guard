@@ -145,8 +145,8 @@ def install(args):
         return 1
     if status() == "waiting":
         run("/usr/bin/open", SETTINGS)
-        print(t("最后一步：在打开的「辅助功能」页面里，把 Python 的开关打开（要输入 Mac 的开机密码）。等待中…",
-                "Last step: on the Accessibility page that opened, turn on the switch next to Python "
+        print(t("最后一步：在打开的「辅助功能」页面里，把 python3 的开关打开（要输入 Mac 的开机密码）。等待中…",
+                "Last step: on the Accessibility page that opened, turn on the switch next to python3 "
                 "(macOS asks for your login password). Waiting..."), flush=True)
         end = time.time() + args.wait
         while status() != "ready" and time.time() < end:
@@ -166,9 +166,9 @@ def uninstall():
             os.remove(path)
     shutil.rmtree(APP_DIR, ignore_errors=True)
     shutil.rmtree(LOCK_APP, ignore_errors=True)
-    print(t("已卸载。密码和记录还留在个人文件夹（.input_guard*）。「辅助功能」里 Python 的开关可以自己关掉。",
+    print(t("已卸载。密码和记录还留在个人文件夹（.input_guard*）。「辅助功能」里 python3 的开关可以自己关掉。",
             "Uninstalled. Your password hash and records stay in your home folder (.input_guard*). "
-            "You can turn off the Python switch under Accessibility."))
+            "You can turn off the python3 switch under Accessibility."))
     return 0
 
 

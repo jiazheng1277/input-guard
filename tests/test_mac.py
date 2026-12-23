@@ -201,12 +201,31 @@ def panel_steps():
         mouse(5, x, y)
         mouse(1, x, y)
         mouse(2, x, y)
+    gaps, tick, last = [], p._tick, [time.monotonic()]
+
+    def timed():
+        now = time.monotonic()
+        gaps.append(now - last[0])
+        a = time.monotonic()
+        tick()
+        last[0] = now
+        if time.monotonic() - a > .2:
+            print("慢的一帧 %.2f 秒" % (time.monotonic() - a))
+    p._tick = timed
+
+    def settle(cond):
+        """测试机很慢，最多等 4 秒"""
+        for _ in range(80):
+            if cond() and not p.grow:
+                break
+            yield .05
+        yield .15
     print("液态玻璃:", bool(mac.cls("NSGlassEffectView")))
     mouse(5, 500, 300)
     yield .5
     assert not p.on_screen
     mouse(5, 1, height - 1)
-    yield .6
+    yield from settle(lambda: p.on_screen and p.alpha == 1)
     assert p.on_screen, "到角落没出现"
     for dark in (False, True):
         mac.send(mac.send("NSApplication", "sharedApplication"), "setAppearance:",
@@ -214,11 +233,11 @@ def panel_steps():
         for skin in ("minimal", "glass"):
             if p.skin != skin:
                 click("skin")
-                yield .4
+                yield from settle(lambda: p.skin == skin)
             assert p.skin == skin == pm.saved_skin(), (p.skin, skin)
             for part in ("keyboard", "mouse", "tips"):
                 click(part)
-                yield .5
+                yield from settle(lambda: p.opened == part)
                 if p.opened != part:
                     shot("FAIL")
                     print("shown", p.shown, p.on_screen, p.size, p.alpha, p.clicks, at(part), mac.cursor_at().x, mac.cursor_at().y)
@@ -230,12 +249,13 @@ def panel_steps():
             click("lang")
             yield .3
             click("tips")
-            yield .4
+            yield from settle(lambda: p.opened is None)
             assert p.opened is None and p.size == (p.layout.w, p.layout.h)
+    print("两帧之间最长 %.2f 秒，一般 %.3f 秒" % (max(gaps), sorted(gaps)[len(gaps) // 2]))
     for _ in range(150):
         click(random.choice(list(p.layout.buttons)))
         yield .02
-    yield .5
+    yield 1.5
     assert p.on_screen and p.size == (p.layout.w, p.layout.h), "乱点之后不正常"
     for bad in ("", "[]"):
         open(core.TOUCH_PATH, "w").write(bad)

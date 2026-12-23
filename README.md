@@ -59,12 +59,13 @@ Hotkeys: any of `ctrl` / `alt` / `shift` / `win` plus one key (`a-z`, `0-9`, `f1
 
 ### See if anyone touched it
 
-After unlocking, move the mouse to the **very bottom-left corner** of the screen. The counts appear as
-"Keyboard ×N / Mouse ×N". Click a row to see the times; move away and it disappears. Counts are for the
+After unlocking, move the mouse to the **very bottom-left corner** of the screen. A small card fades
+in with a keyboard and a mouse icon, each with a count. Click one to see the times; move away and it fades
+out. It follows the Windows light / dark theme. Counts are for the
 **most recent lock only** and refresh every time you unlock. No counts show if nobody touched it, and the
 panel never shows while locked. No setup needed.
 
-Click the 💡 at the bottom for what each hotkey does, using the hotkeys you configured. The 中文 / EN button
+Click the light bulb for what each hotkey does, using the hotkeys you configured. The 中 / EN button
 switches language and is remembered; until then it follows the Windows display language.
 
 Only counts and times are recorded, **never which keys**. The mouse counts clicks, not movement. The
@@ -87,6 +88,7 @@ password that unlocks is not counted.
 | `hotkey_guard.py` | Background daemon: hotkeys and daily auto-lock |
 | `lang.py` | Interface language (English / Chinese) |
 | `touch_panel.py` | Hidden corner panel, started by `hotkey_guard.py` |
+| `gfx.py` | Draws the panel with the GDI+ built into Windows |
 | `run_lock_hidden.pyw` | Locks once without a window (used by the desktop icon) |
 | `install.ps1` | Install, reconfigure, uninstall |
 

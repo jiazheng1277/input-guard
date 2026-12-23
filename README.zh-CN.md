@@ -56,10 +56,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ### 看有没有人碰过
 
-解锁后把鼠标移到屏幕**最左下角**，会出现「键盘 ×N / 鼠标 ×N」，点其中一行才显示时间，移开就消失。
+解锁后把鼠标移到屏幕**最左下角**，会淡入一张小卡片：键盘和鼠标图标，旁边是次数。点图标才显示时间，移开就淡出。深色 / 浅色跟随 Windows。
 次数只算**最近一次上锁期间**的，每次解锁后刷新；没人碰过就不显示次数，上锁期间整个面板都不显示。装好就有，不用设置。
 
-底下的 💡 点开是快捷键说明，显示的是你实际设置的键。旁边的「EN / 中文」切换语言，会记住；没选过就跟 Windows 显示语言。
+灯泡图标点开是快捷键说明，显示的是你实际设置的键。旁边的「EN / 中」切换语言，会记住；没选过就跟 Windows 显示语言。
 
 只记次数和时间，**不记按了什么键**；鼠标只算点击，不算移动；解开锁的那次密码不算在内。
 
@@ -81,6 +81,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 | `hotkey_guard.py` | 后台热键守护，按热键无窗口启动 `input_guard.py` |
 | `lang.py` | 界面语言（中文 / 英文） |
 | `touch_panel.py` | 左下角隐藏小面板，由 `hotkey_guard.py` 启动 |
+| `gfx.py` | 面板的绘制，只用 Windows 自带的 GDI+ |
 | `run_lock_hidden.pyw` | 无窗口上锁一次（计划任务 `InputGuard Lock` 用） |
 | `install.ps1` | 安装 / 重新配置 / 卸载 |
 

@@ -57,7 +57,7 @@ for _n, _a, _r in (
         ("UpdateLayeredWindow", [wt.HWND, P, P, P, P, P, wt.DWORD, P, wt.DWORD], I)):
     _sig(user32, _n, _a, _r)
 for _n, _a, _r in (("CreateCompatibleDC", [P], P), ("CreateDIBSection", [P, P, U, P, P, wt.DWORD], P),
-                   ("SelectObject", [P, P], P), ("DeleteObject", [P], I), ("DeleteDC", [P], I)):
+                   ("BitBlt", [P, I, I, I, I, P, I, I, wt.DWORD], I), ("SelectObject", [P, P], P), ("DeleteObject", [P], I), ("DeleteDC", [P], I)):
     _sig(gdi32, _n, _a, _r)
 _sig(kernel32, "GetModuleHandleW", [wt.LPCWSTR], P)
 for _n, _a in (

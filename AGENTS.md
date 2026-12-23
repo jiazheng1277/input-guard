@@ -36,7 +36,7 @@ while letting injected input through, until the user blind-types their password.
   and the last line of `~/input_guard_log.txt` should say `热键守护已启动`.
 - After install, tell the user: move the mouse to the bottom-left corner of the screen to see how many
   times the keyboard / mouse was touched during the most recent lock; click an icon for the times. The light
-  bulb there lists what each hotkey does, and 中 / EN switches language. No setup needed.
+  bulb there lists what each hotkey does, the palette switches skins, and 中 / EN switches language. No setup needed.
 - Lock failures land in `~/input_guard_err.txt`.
 
 ## Other commands

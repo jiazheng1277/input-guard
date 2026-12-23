@@ -65,8 +65,13 @@ out. It follows the Windows light / dark theme. Counts are for the
 **most recent lock only** and refresh every time you unlock. No counts show if nobody touched it, and the
 panel never shows while locked. No setup needed.
 
-Click the light bulb for what each hotkey does, using the hotkeys you configured. The 中 / EN button
+Click the light bulb for what each hotkey does, using the hotkeys you configured. The palette icon next to it
+switches between two skins, Minimal and Liquid Glass, and is remembered. The 中 / EN button
 switches language and is remembered; until then it follows the Windows display language.
+
+Liquid Glass refracts what is behind the panel, so it takes a picture of that corner of the screen each time the
+panel appears. The picture stays in memory and is never saved or sent. If Direct3D 11 is unavailable, only
+Minimal is offered.
 
 Only counts and times are recorded, **never which keys**. The mouse counts clicks, not movement. The
 password that unlocks is not counted.
@@ -88,6 +93,7 @@ password that unlocks is not counted.
 | `hotkey_guard.py` | Background daemon: hotkeys and daily auto-lock |
 | `lang.py` | Interface language (English / Chinese) |
 | `touch_panel.py` | Hidden corner panel, started by `hotkey_guard.py` |
+| `glass.py` | The Liquid Glass skin, using the Direct3D 11 built into Windows |
 | `gfx.py` | Draws the panel with the GDI+ built into Windows |
 | `run_lock_hidden.pyw` | Locks once without a window (used by the desktop icon) |
 | `install.ps1` | Install, reconfigure, uninstall |

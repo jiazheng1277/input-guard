@@ -3,12 +3,13 @@
 touch_panel.py — 左下角隐藏小面板：最近一次上锁期间有没有人碰过键盘 / 鼠标。
 
 平时完全不显示，鼠标移到屏幕最左下角才淡入，移开就淡出。
-    键盘 / 鼠标图标 + 次数（没人碰过就不出现），点开是时间；灯泡是快捷键说明；EN / 中 切换语言。
+    键盘 / 鼠标图标 + 次数（没人碰过就不出现），点开是时间；灯泡是快捷键说明；调色板换皮肤；EN / 中 切换语言。
+皮肤有两套：简约（本文件的 MinimalSkin）和液态玻璃（glass.py）。
 由 hotkey_guard.py 在后台线程里启动，不用单独运行。
 记录由 input_guard.py 写入，只有次数和时间，不记录按了什么键。
 
 布局原则：
-1. 画面只由「数据、语言、展开了哪一项」决定，跟之前点过什么无关。
+1. 画面只由「数据、语言、皮肤、展开了哪一项」决定，跟之前点过什么无关。
 2. 底下一排按钮位置固定，内容在它们上方展开，所以点完鼠标一定还在面板里。
 """
 import ctypes
@@ -23,6 +24,7 @@ import gfx
 from lang import get_lang, set_lang, t
 
 TOUCH_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_touches.json")
+SKIN_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_skin")
 CORNER_PX = 4             # 离左下角多近算「到角落」
 IDLE_MS, FRAME_MS = 120, 15
 LEAVE_SECONDS = 0.25      # 鼠标不小心滑出去一下，不马上消失
@@ -32,9 +34,8 @@ KINDS = ("keyboard", "mouse")
 # 尺寸都是 96 DPI 下的像素，显示时按屏幕缩放
 EDGE, RADIUS, SHADOW = 12, 12, 20
 BAR_H, PAD, CELL, LINE_H, GAP = 44, 8, 10, 26, 36
-ICONS = {"keyboard": "\uE765", "mouse": "\uE962", "tips": "\uEA80"}
-F_ICON, F_NUM, F_ZH, F_EN = (("Segoe Fluent Icons", "Segoe MDL2 Assets"), ("Segoe UI Semibold", "Segoe UI"),
-                             ("Microsoft YaHei UI", "Microsoft YaHei"), ("Segoe UI",))
+ICONS = {"keyboard": "\uE765", "mouse": "\uE962", "tips": "\uEA80", "skin": "\uE790"}
+F_ICON, F_ZH = ("Segoe Fluent Icons", "Segoe MDL2 Assets"), ("Microsoft YaHei UI", "Microsoft YaHei")
 # 只用黑白灰：strong 重点，soft 平时，faint 分隔线
 DARK = {"card": 0xFF1C1C1E, "rim": 0x24FFFFFF, "strong": 0xFFF5F5F7, "soft": 0xFF98989F, "faint": 0x1AFFFFFF, "shadow": 4}
 LIGHT = {"card": 0xFFFFFFFF, "rim": 0x12000000, "strong": 0xFF1D1D1F, "soft": 0xFF74747A, "faint": 0x14000000, "shadow": 2}
@@ -72,6 +73,22 @@ def headline(kind, n):
     if kind == "keyboard":
         return t("键盘被按了 %d 次" % n, "Keyboard Pressed %d Time%s" % (n, "" if n == 1 else "s"))
     return t("鼠标被点了 %d 次" % n, "Mouse Clicked %d Time%s" % (n, "" if n == 1 else "s"))
+
+
+def saved_skin():
+    try:
+        with open(SKIN_PATH, encoding="utf-8") as f:
+            return "glass" if f.read().strip() == "glass" else "minimal"
+    except OSError:
+        return "minimal"
+
+
+def save_skin(name):
+    try:
+        with open(SKIN_PATH, "w", encoding="utf-8") as f:
+            f.write(name)
+    except OSError:
+        pass
 
 
 # ---------------- 屏幕 ----------------
@@ -112,6 +129,15 @@ def monitor_at(p):
     return mi.rcMonitor, mi.rcWork, dx.value / 96
 
 
+def grab(x, y, w, h):
+    """拍下屏幕上的一块。"""
+    cv = gfx.Canvas(w, h)
+    dc = gfx.user32.GetDC(None)
+    gfx.gdi32.BitBlt(cv.dc, 0, 0, w, h, dc, x, y, 0xCC0020)
+    gfx.user32.ReleaseDC(None, dc)
+    return cv
+
+
 def in_corner(p, mon):
     return mon.left <= p.x <= mon.left + CORNER_PX and p.y >= mon.bottom - 1 - CORNER_PX
 
@@ -136,14 +162,15 @@ def animations_on():
 class Layout:
     """一个静止画面。y 都从卡片底边往上算，这样卡片长高时按钮不动。"""
 
-    def __init__(self, cv, s, data, opened, tips):
-        self.opened, self.buttons, self.items = opened, {}, []
+    def __init__(self, cv, s, data, opened, tips, skin, can_switch):
+        self.opened, self.buttons, self.items, self.right = opened, {}, [], set()   # right：靠右对齐的是哪几项
         zh = get_lang() == "zh"
         self.f_icon = gfx.font(F_ICON, 16 * s)
-        self.f_num = gfx.font(F_NUM, 14 * s)
-        body = gfx.font(F_ZH if zh else F_EN, (12.5 if zh else 13) * s)
-        title = gfx.font(F_ZH if zh else F_NUM, (13 if zh else 13.5) * s, bold=zh)
-        num = gfx.font(F_EN, 13 * s)
+        f = skin.fonts
+        self.f_num = gfx.font(f["num"], 14 * s)
+        body = gfx.font(F_ZH if zh else f["en"], (12.5 if zh else 13) * s)
+        title = gfx.font(F_ZH if zh else f["title"], (skin.title_px - (.5 if zh else 0)) * s, bold=zh)
+        num = gfx.font(f["en"], 13 * s)
         px = lambda v: v * s
         width = lambda txt, f: cv.measure(txt, f)[0]
 
@@ -161,10 +188,12 @@ class Layout:
             x += px(6)
         else:
             self.split = None
-        for key, w in (("tips", 36), ("lang", 40)):
+        for key, w in (("tips", 36), ("skin", 36), ("lang", 40)):
+            if key == "skin" and not can_switch:
+                continue
             self.buttons[key] = (x, px(w), ICONS.get(key, ""), "")
             x += px(w)
-        self.lang_label = ("EN", gfx.font(F_NUM, 12.5 * s)) if zh else ("中", gfx.font(F_ZH, 13 * s))
+        self.lang_label = ("EN", gfx.font(f["num"], 12.5 * s)) if zh else ("中", gfx.font(F_ZH, 13 * s))
         bar_w = x + px(PAD)
 
         # 上方展开的内容：左边一列，右边一列靠右
@@ -177,13 +206,65 @@ class Layout:
             rows += [(a, body if a == t("更早", "Earlier") else num, "soft", b, num, "soft")
                      for a, b in time_rows(data[opened])]
         inner = max([width(r[0], r[1]) + (px(GAP) + width(r[3], r[4]) if r[3] else 0) for r in rows] or [0])
-        self.w = int(max(bar_w, inner + 2 * px(18)) + .999)
+        self.w = int(max(bar_w, inner + 2 * px(skin.inset)) + .999)
         self.h = int(px(BAR_H) + (len(rows) * px(LINE_H) + px(12 + 10) if rows else 0) + .999)
         for i, (a, fa, ca, b, fb, cb) in enumerate(rows):
             y = self.h - px(12) - px(LINE_H) * (i + .5)
-            self.items.append((a, fa, px(18), y, ca))
+            self.items.append((a, fa, px(skin.inset), y, ca))
             if b:
-                self.items.append((b, fb, self.w - px(18) - width(b, fb), y, cb))
+                self.right.add(len(self.items))
+                self.items.append((b, fb, self.w - px(skin.inset) - width(b, fb), y, cb))
+
+
+class MinimalSkin:
+    """简约：不透明的小卡片，只有黑白灰。"""
+    name, margin, inset, title_px = "minimal", SHADOW, 18, 13.5
+    fonts = {"num": ("Segoe UI Semibold", "Segoe UI"), "en": ("Segoe UI",), "title": ("Segoe UI Semibold", "Segoe UI")}
+
+    def begin(self, p):
+        self.theme = system_theme()
+        p.size, self.grow, self.reveal = (p.layout.w, p.layout.h), None, 1.0
+
+    def retarget(self, p, before):
+        if p.motion:
+            self.grow = (p.size, 0.0)   # 从现在的大小平滑过渡
+        else:
+            p.size, self.grow = (p.layout.w, p.layout.h), None
+
+    def animate(self, p, dt, spot):
+        if not self.grow:
+            return False
+        (w0, h0), t = self.grow
+        k = min(1.0, t + dt / .2)
+        e = 1 - (1 - k) ** 3
+        p.size = (w0 + (p.layout.w - w0) * e, h0 + (p.layout.h - h0) * e)
+        self.grow, self.reveal = ((w0, h0), k), k * k
+        if k >= 1:
+            p.size, self.grow, self.reveal = (p.layout.w, p.layout.h), None, 1.0
+        return True
+
+    def paint(self, p):
+        s, m, th, ly = p.s, p.margin(), self.theme, p.layout
+        _, _, w, h = p.card()
+        cv = gfx.Canvas(w + 2 * m, h + 2 * m)
+        r = RADIUS * s
+        for i in range(18):   # 由大到小叠很淡的圆角矩形：越靠外越稀，得到柔和阴影
+            d = (m - 4 * s) * (1 - i / 18) ** 2
+            cv.round_rect(m - d, m - d + 3 * s, w + 2 * d, h + 2 * d, r + d, th["shadow"] << 24)
+        cv.round_rect(m - 1, m - 1, w + 2, h + 2, r + 1, th["rim"])   # 极细的边，在同色背景上也分得清
+        cv.round_rect(m, m, w, h, r, th["card"])
+        line = max(1, int(s + .25))
+        cv.clip(m, m, w, h, r)
+        bottom = m + h
+        mid = bottom - p.bar_h() / 2
+        if h > p.bar_h() + 2:   # 展开内容和按钮之间的细线
+            cv.rect(m + 18 * s, int(bottom - p.bar_h()), w - 36 * s, line, th["faint"])
+        for txt, f, x, y, tone in ly.items:
+            cv.text(txt, f, m + x, bottom - y, gfx.fade(th[tone], self.reveal))
+        if ly.split:
+            cv.rect(int(m + ly.split), mid - 7 * s, line, 14 * s, th["faint"])
+        p.draw_buttons(cv, m, mid, th)
+        return cv
 
 
 class Panel:
@@ -197,20 +278,67 @@ class Panel:
         self.opened = None
         self.shown = False      # 应该显示（淡出过程中已经是 False）
         self.on_screen = False
-        self.layout = self.size = self.grow = None
+        self.layout = self.size = None
+        self.placed = (0, 0)    # 窗口左上角在屏幕上的位置
         self.alpha = 0.0
-        self.reveal = 1.0       # 展开内容的文字浮现到几成
         self.glow = {}          # 每个按钮的亮度 0~1
         self.left_at = None
         self.dirty = False
         self.failed = False
+        self.minimal, self.glass = MinimalSkin(), None
+        self.glass_ok = True    # 这台电脑能不能用玻璃皮肤
+        self.back = None        # 面板背后的画面
+        self.skin = self.minimal
+        if saved_skin() == "glass":
+            self.load_glass()
+
+    # ---- 皮肤 ----
+
+    def load_glass(self):
+        """第一次用到才启动 Direct3D；用不了就记下来，以后不再显示换肤按钮。"""
+        if self.glass is None and self.glass_ok:
+            try:
+                import glass
+                self.glass = glass.GlassSkin()
+            except Exception as e:
+                self.glass_ok = False
+                self.log("这台电脑用不了液态玻璃皮肤，改用简约皮肤：%r" % e)
+        return self.glass
+
+    def lose_glass(self):
+        """显卡驱动重启之类：丢掉旧的，下次重新来。"""
+        old, self.glass, self.skin = self.glass, None, self.minimal
+        try:
+            old.close()
+        except Exception:
+            pass
+
+    def wear(self, name):
+        self.skin = self.minimal
+        if name == "glass" and self.back and self.load_glass():
+            cv, origin = self.back
+            self.glass.backdrop(cv, origin, self.s, system_theme() is DARK)
+            self.skin = self.glass
+
+    def look_behind(self):
+        """面板出现之前先拍下它背后的画面。"""
+        if self.on_screen and self.back:
+            return   # 正在淡出又回来了：屏幕上还有自己，用上次拍的
+        if self.back:
+            self.back[0].close()
+            self.back = None
+        if self.glass_ok:
+            m = self.mon
+            w, h = int(min(m.right - m.left, 900 * self.s)), int(min(m.bottom - m.top, 620 * self.s))
+            self.back = grab(m.left, m.bottom - h, w, h), (m.left, m.bottom - h)
 
     # ---- 状态 ----
 
     def appear(self, mon, work, scale):
         self.mon, self.work, self.s = mon, work, scale
-        self.theme = system_theme()
         self.motion = animations_on()
+        self.look_behind()
+        self.wear(saved_skin())
         self.opened, self.left_at, self.shown = None, None, True
         self.glow, self.alpha = {}, 0.0
         self.t_last = self.clock()
@@ -227,33 +355,44 @@ class Panel:
         data = load(self.path)
         if self.opened in KINDS and not data[self.opened]:
             self.opened = None
-        self.layout = Layout(self.scratch, self.s, data, self.opened, self.tips)
+        before = self.layout
+        self.layout = Layout(self.scratch, self.s, data, self.opened, self.tips, self.skin, self.glass_ok)
         self.dirty = True
-        target = (self.layout.w, self.layout.h)
-        if first or not self.motion:
-            self.size, self.grow = target, None
+        if first:
+            self.skin.begin(self)
         else:
-            self.grow = (self.size, self.clock())   # 从现在的大小平滑过渡
+            self.skin.retarget(self, before)
 
     def toggle(self, key):
         self.opened = None if self.opened == key else key
         self.relayout()
 
+    def switch_skin(self):
+        self.wear("minimal" if self.skin is self.glass else "glass")
+        save_skin(self.skin.name)
+        self.relayout(first=True)
+
     def click(self, x, y):
         """窗口内坐标。"""
         if not self.shown:
             return
-        key = self.hit(x - self.margin(), y - self.margin())
+        cx, cy, _, _ = self.card()
+        key = self.hit(self.placed[0] + x - cx, self.placed[1] + y - cy)   # 先换成屏幕坐标：窗口可能还是上一帧的大小
         if key == "lang":
             set_lang("en" if get_lang() == "zh" else "zh")
             self.relayout()
+        elif key == "skin":
+            self.switch_skin()
         elif key:
             self.toggle(key)
 
     # ---- 位置 ----
 
     def margin(self):
-        return int(SHADOW * self.s)
+        return int(self.skin.margin * self.s)
+
+    def bar_h(self):
+        return BAR_H * self.s
 
     def card(self, size=None):
         """卡片在屏幕上的 (x, y, w, h)。"""
@@ -282,6 +421,10 @@ class Panel:
         x, y, w, h = self.card()
         slack = 6 * self.s
         return self.mon.left <= p.x <= x + w + slack and y - slack <= p.y <= self.mon.bottom
+
+    def over(self, p):
+        x, y, w, h = self.card()
+        return x <= p.x < x + w and y <= p.y < y + h
 
     # ---- 每一帧 ----
 
@@ -315,16 +458,8 @@ class Panel:
             d = step(.14)
             self.alpha = min(goal, self.alpha + d) if goal else max(goal, self.alpha - d)
             self.dirty = True
-        # 展开 / 收起
-        self.reveal = 1.0
-        if self.grow:
-            (w0, h0), t0 = self.grow
-            k = min(1.0, (now - t0) / .2)
-            e = 1 - (1 - k) ** 3
-            self.size = (w0 + (self.layout.w - w0) * e, h0 + (self.layout.h - h0) * e)
-            self.reveal = k * k
-            if k >= 1:
-                self.size, self.grow, self.reveal = (self.layout.w, self.layout.h), None, 1.0
+        over = self.shown and self.over(p)
+        if self.skin.animate(self, dt, (p.x, p.y) if over else None):
             self.dirty = True
         # 鼠标所在的按钮慢慢变亮，离开慢慢变暗
         x, y, _, _ = self.card()
@@ -337,9 +472,10 @@ class Panel:
                 self.dirty = True
         if self.dirty:
             self.dirty = False
-            cv = self.paint()
+            cv = self.skin.paint(self)
             x, y, _, _ = self.card()
-            ok = cv.present(self.win.hwnd, x - self.margin(), y - self.margin(), 1 - (1 - self.alpha) ** 2)
+            self.placed = x - self.margin(), y - self.margin()
+            ok = cv.present(self.win.hwnd, *self.placed, 1 - (1 - self.alpha) ** 2)
             cv.close()
             if not ok:
                 raise ctypes.WinError()
@@ -350,27 +486,8 @@ class Panel:
             self.on_screen = False
             self.win.hide()
 
-    def paint(self):
-        s, m, th, ly = self.s, self.margin(), self.theme, self.layout
-        _, _, w, h = self.card()
-        cv = gfx.Canvas(w + 2 * m, h + 2 * m)
-        r = RADIUS * s
-        for i in range(18):   # 由大到小叠很淡的圆角矩形：越靠外越稀，得到柔和阴影
-            d = (m - 4 * s) * (1 - i / 18) ** 2
-            cv.round_rect(m - d, m - d + 3 * s, w + 2 * d, h + 2 * d, r + d, th["shadow"] << 24)
-        cv.round_rect(m - 1, m - 1, w + 2, h + 2, r + 1, th["rim"])   # 极细的边，在同色背景上也分得清
-        cv.round_rect(m, m, w, h, r, th["card"])
-        line = max(1, int(s + .25))
-        cv.clip(m, m, w, h, r)
-        bottom = m + h
-        mid = bottom - BAR_H * s / 2
-        if h > BAR_H * s + 2:   # 展开内容和按钮之间的细线
-            y = int(bottom - BAR_H * s)
-            cv.rect(m + 18 * s, y, w - 36 * s, line, th["faint"])
-        for txt, f, x, y, tone in ly.items:
-            cv.text(txt, f, m + x, bottom - y, gfx.fade(th[tone], self.reveal))
-        if ly.split:
-            cv.rect(int(m + ly.split), mid - 7 * s, line, 14 * s, th["faint"])
+    def draw_buttons(self, cv, m, mid, th):
+        s, ly = self.s, self.layout
         for key, (x, bw, icon, label) in ly.buttons.items():
             color = gfx.mix(th["soft"], th["strong"], self.glow.get(key, 0.0))
             if key == "lang":
@@ -381,7 +498,6 @@ class Panel:
                 cv.text(icon, ly.f_icon, m + x + left, mid, color)
                 if label:
                     cv.text(label, ly.f_num, m + x + left + 23 * s, mid - .5 * s, color)
-        return cv
 
     def run(self):
         ms = IDLE_MS
@@ -392,6 +508,10 @@ class Panel:
                 try:
                     self.tick()
                 except Exception as e:
+                    glassy = self.skin is self.glass
+                    if glassy:
+                        self.lose_glass()
+                        self.glass_ok = not self.failed   # 第二次还出错就不再用玻璃
                     if not self.failed:   # 同样的错只记一次，别刷屏
                         self.failed = True
                         self.log("警告：左下角面板出错（不影响上锁）：%r" % e)

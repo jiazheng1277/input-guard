@@ -82,8 +82,10 @@ def in_corner(p, mon):
 
 class Panel:
     """
-    布局原则：按钮（次数、灯泡、语言）固定在底部，内容只在它们上方展开；显示期间宽度只增不减。
-    这样不管点什么，按钮都不会从鼠标下面跑掉，面板也就不会误以为鼠标移开了而消失。
+    布局原则：
+    1. 大小只由当前内容决定，跟之前点过什么无关。
+    2. 按钮（次数、灯泡、语言）固定在左下，只有文字那么宽，内容在它们上方展开。
+       面板再怎么变小也包得住按钮，点完鼠标一定还在面板里，不会误以为移开了而消失。
     """
 
     def __init__(self, is_locked, tips=(), path=TOUCH_PATH, log=None):
@@ -113,6 +115,7 @@ class Panel:
         self.buttons["tips"].configure(text=TIPS_ICON)
         self.buttons["tips"].pack(side="left")
         self.buttons["lang"] = self.button(self.bar, self.switch_lang, fg=DIM)
+        self.buttons["lang"].configure(width=5)  # 固定宽度：EN / 中文 换来换去位置不变
         self.buttons["lang"].pack(side="left")
         self.bar.pack(side="bottom", fill="x")
 
@@ -126,6 +129,8 @@ class Panel:
 
     def hide(self):
         self.root.withdraw()
+        for b in self.buttons.values():
+            b.configure(state="normal")  # 消失时收不到「鼠标离开」，手动清掉高亮
         self.shown = False
         self.opened = None
 
@@ -160,7 +165,7 @@ class Panel:
         for key, zh, en in reversed(NAMES):
             if data[key]:
                 self.buttons[key].configure(text="%s  ×%d" % (t(zh, en), len(data[key])))
-                self.buttons[key].pack(side="bottom", fill="x")
+                self.buttons[key].pack(side="bottom", anchor="w")
         if self.opened:
             self.detail.pack(side="bottom", fill="x")
         for key in ("keyboard", "mouse", "tips"):  # 正展开的那一项加底色
@@ -169,15 +174,22 @@ class Panel:
 
         self.root.update_idletasks()
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
-        if self.shown:
-            w = max(w, self.rect[2])
         x, y = self.work.left, self.work.bottom - h
         self.rect = (x, y, w, h)
-        self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
+        self.place()
         if not self.shown:
             self.shown = True
             self.root.deiconify()
         self.root.lift()
+
+    def place(self):
+        x, y, w, h = self.rect
+        self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
+        self.root.update_idletasks()  # 先真正生效再置顶，否则置顶会带着旧位置盖掉新位置
+
+    def misplaced(self):
+        r = self.root
+        return (r.winfo_x(), r.winfo_y(), r.winfo_width(), r.winfo_height()) != self.rect
 
     def inside(self, p):
         """面板本身，加上它到屏幕底边（任务栏）之间的那一段。"""
@@ -189,6 +201,8 @@ class Panel:
         if self.shown:
             if self.is_locked() or not self.inside(p):
                 self.hide()
+            elif self.misplaced():  # 万一系统没把窗口摆对，马上摆正
+                self.place()
         else:
             mon, work = monitor_at(p)
             if in_corner(p, mon) and not self.is_locked():

@@ -118,6 +118,19 @@ def lock_steps():
     print("人按的有没有漏:", reached, "光标", p.x, p.y)
     assert not reached, "漏了"
     assert abs(p.x - 300) < 2 and abs(p.y - 300) < 2, "光标被移动了"
+    for i in range(12):                        # 停一下、推一下，反复试
+        yield random.choice((.05, .3, 1.3))
+        mouse(5, 600 + i, 500, human=True)
+        yield random.choice((.2, .5))
+        p = mac.cursor_at()
+        assert abs(p.x - 300) < 2 and abs(p.y - 300) < 2, ("光标被移动了", i, p.x, p.y)
+    mac.warp_cursor(mac.Point(200, 200))       # 自动化直接搬光标：半秒后以新位置为准
+    yield 1.9
+    mouse(5, 600, 500, human=True)
+    yield .4
+    p = mac.cursor_at()
+    assert abs(p.x - 200) < 2, ("没跟上自动化搬的位置", p.x)
+    del reached[:]
     key(105)
     mouse(5, 320, 330)
     yield .4

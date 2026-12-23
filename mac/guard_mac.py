@@ -14,6 +14,7 @@ guard_mac.py — Mac 版：全局热键上锁，挡住实体键盘鼠标，放�
 3. 权限中途被关掉就马上解开。
 """
 import argparse
+import collections
 import json
 import os
 import signal
@@ -109,6 +110,7 @@ class Guard:
         self.tap = mac.Tap(self._on, block=True)
         self.paused = False          # Mac 自己的锁屏画面
         self.anchor = None           # 光标该停在哪
+        self.trail = collections.deque(maxlen=5)   # 最近半秒光标在哪
         self.moved_at = -9.0
         self.secure_since = None
         self.awake = self.timer = None
@@ -119,6 +121,7 @@ class Guard:
         if not mac.physical(ev):
             if kind in mac.POINTER:
                 self.anchor = mac.event_position(ev)   # 自动化移动了光标，跟着它
+                self.trail.clear()
             return False
         rec = self.rec
         if kind == mac.KEY_DOWN:
@@ -164,7 +167,10 @@ class Guard:
         if now - self.moved_at < 1:
             self._hold_cursor()             # 系统移动光标可能比通知我们晚一点
         else:
-            self.anchor = mac.cursor_at()   # 没人在动鼠标：现在的位置就是自动化放的位置
+            # 没人在动鼠标：光标在哪就是自动化放的。用半秒前的位置，因为有人推鼠标时光标可能先动、通知后到
+            self.trail.append(mac.cursor_at())
+            if len(self.trail) == self.trail.maxlen:
+                self.anchor = self.trail[0]
         if now - self.checked < 1:
             return
         self.checked = now

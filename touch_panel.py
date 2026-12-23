@@ -70,8 +70,8 @@ def time_rows(stamps, now=None):
 
 def headline(kind, n):
     if kind == "keyboard":
-        return t("键盘被按了 %d 次" % n, "%d key press%s" % (n, "" if n == 1 else "es"))
-    return t("鼠标被点了 %d 次" % n, "%d mouse click%s" % (n, "" if n == 1 else "s"))
+        return t("键盘被按了 %d 次" % n, "Keyboard pressed %d time%s" % (n, "" if n == 1 else "s"))
+    return t("鼠标被点了 %d 次" % n, "Mouse clicked %d time%s" % (n, "" if n == 1 else "s"))
 
 
 # ---------------- 屏幕 ----------------

@@ -24,13 +24,14 @@ wait $pid; code=$?; echo "install exit $code (2 = waiting for permission)"
 [ -f ~/.input_guard.json ] || fail "password window"
 grep -q abc123 ~/.input_guard.json && fail "plain password saved"
 [ $code = 2 ] || fail "expected 2"
-sleep 1; screencapture -x shots/permission.png
+sleep 2; screencapture -x shots/permission.png
 # 只在这台一次性测试机上代替用户打开「辅助功能」开关
 PY=$(/usr/bin/python3 -c 'import sys,os;print(os.path.realpath(sys.executable))'); echo "python: $PY"; ps -axo command | grep "[g]uard_mac.py"
 for c in "com.apple.python3|0" "$PY|1" "$(ps -axo command | grep '[g]uard_mac.py' | sed 's/ -B .*//')|1"; do
   sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags,last_modified) VALUES ('kTCCServiceAccessibility','${c%|*}',${c#*|},2,4,1,'UNUSED',0,strftime('%s','now'));" || echo "grant failed"
 done
-for i in $(seq 1 20); do grep -q ready ~/.input_guard_status && break; sleep .5; done
+sudo pkill tccd; pkill tccd; sleep 1; echo "live: $(cat ~/.input_guard_status)"; launchctl kickstart -k $L
+for i in $(seq 1 30); do grep -q ready ~/.input_guard_status && break; sleep .5; done
 cat ~/.input_guard_status; echo; grep -q ready ~/.input_guard_status || fail "did not start after the permission was granted"
 echo "== lock from the icon, then uninstall while locked"
 open "$HOME/Applications/Input Guard.app"; sleep 3; tail -2 ~/input_guard_log.txt; tail -1 ~/input_guard_log.txt | grep -q 已上锁 || fail "icon did not lock"

@@ -219,6 +219,9 @@ def panel_steps():
             for part in ("keyboard", "mouse", "tips"):
                 click(part)
                 yield .5
+                if p.opened != part:
+                    shot("FAIL")
+                    print("shown", p.shown, p.on_screen, p.size, p.alpha, p.clicks, at(part), mac.cursor_at().x, mac.cursor_at().y)
                 assert p.opened == part, (p.opened, part)
                 shot("%s-%s-%s-%s" % (skin, "dark" if dark else "light", part, lang.get_lang()))
             click("lang")

@@ -67,18 +67,6 @@ def fill(x, y, w, h, color, radius=0.0):
     send(send("NSBezierPath", "bezierPathWithRoundedRect:xRadius:yRadius:", r, float(radius), float(radius)), "fill", ret=None)
 
 
-def rounded_mask(r):
-    """可以拉伸的圆角图片，四个角不变形。"""
-    n = 2 * r + 2
-    img = send(send(send("NSImage", "alloc"), "initWithSize:", Size(n, n)), "autorelease")
-    send(img, "lockFocus", ret=None)
-    fill(0, 0, n, n, rgba(0, 1), r)
-    send(img, "unlockFocus", ret=None)
-    send(img, "setCapInsets:", Rect(r, r, r, r), ret=None)
-    send(img, "setResizingMode:", 1, ret=None)
-    return img
-
-
 class Fonts:
     def __init__(self):
         self.count, self.num = font(14, .3, True), font(13, 0, True)
@@ -173,7 +161,10 @@ class Panel:
                 send(root, "setMaterial:", 6, ret=None)        # 弹出面板用的毛玻璃
                 send(root, "setBlendingMode:", 0, ret=None)
                 send(root, "setState:", 1, ret=None)
-                send(root, "setMaskImage:", rounded_mask(14.0), ret=None)   # 影子也跟着圆角走
+                send(root, "setWantsLayer:", True, ret=None)
+                layer = send(root, "layer")
+                send(layer, "setCornerRadius:", 14.0, ret=None)
+                send(layer, "setMasksToBounds:", True, ret=None)
                 send(root, "addSubview:", view, ret=None)
         self.view = view
         send(self.win, "setContentView:", root, ret=None)

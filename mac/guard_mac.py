@@ -282,15 +282,24 @@ class Daemon:
 
     def begin(self):
         """有权限才真正开始；没有就让系统提示，等用户打开开关。"""
-        if mac.allowed(ask=True):
+        try:
+            with open(STATUS_PATH) as f:
+                asked = f.read().startswith("waiting")   # 上一轮已经提示过，不要一直弹
+        except OSError:
+            asked = False
+        if mac.allowed(ask=not asked):
             return self._ready()
         set_status("waiting")
-        log("等待「辅助功能」权限…")
+        if not asked:
+            log("等待「辅助功能」权限…")
+        since = time.monotonic()
 
         def check():
             if mac.allowed():
                 timer.stop()
                 self._ready()
+            elif time.monotonic() - since > 120:
+                os._exit(1)   # 换一个新进程再等，免得系统一直给旧答案
         timer = mac.Timer(1, check)
 
     def _ready(self):

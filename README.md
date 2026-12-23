@@ -1,13 +1,26 @@
-# Input Guard
+# Input Guard: lock the keyboard and mouse on Windows without locking the screen
 
 English | [中文](README.zh-CN.md)
 
-A physical input lock for Windows. Press a hotkey and **the keyboard and mouse stop working for anyone
-sitting at the computer**, while input sent by programs (automation scripts, remote control) keeps
-working. Type your password blind to unlock.
+**Input Guard is a free, open-source tool for Windows 10 and 11 that blocks the physical keyboard and mouse
+while the screen stays on and your programs keep running.** Press a hotkey to lock and type your password to
+unlock. Input sent by software, such as automation scripts, RPA bots and AI agents that control the computer,
+still gets through.
+
+![Input Guard corner panel showing how many times the keyboard and mouse were touched while the PC was locked](docs/panel.png)
+
+## When to use it
+
+- **A script, RPA bot or AI agent is controlling your PC** and nobody should bump the mouse or keyboard
+- **You control the PC remotely** and want to stop people sitting at it from interfering
+- **You leave a long job running overnight** and want the screen visible but the inputs dead
+- **You want to know if someone touched your computer** while you were away, and when
+
+## Features
 
 - Global hotkey locks instantly, default `Ctrl+Alt+L`, configurable
 - No window, no countdown, no UAC prompt (after the first install)
+- No third-party packages, no network access, no telemetry
 - Starts at every sign-in
 - Optional daily auto-lock: locks at a set time, relocks after a while idle, until someone turns it off
 - Double-clicking `InputGuard.vbs` on the desktop also locks
@@ -84,6 +97,57 @@ password that unlocks is not counted.
 3. While unlocked, press `Ctrl+Alt+U` to turn it off until the set time the next day
 4. It never unlocks by itself. If the mode is still on after a restart or sign-in, it locks right away
 5. Only physical input counts as activity, so it still locks while scripts run overnight
+
+## Input Guard or Windows lock (Win+L)?
+
+| | Input Guard | Win+L |
+| --- | --- | --- |
+| Screen stays visible | Yes | No |
+| Scripts that click and type keep working | Yes | Usually not: they cannot reach the desktop |
+| Physical keyboard and mouse blocked | Yes | Only the sign-in screen responds |
+| Shows if someone touched the PC | Yes, counts and times | No |
+| Protects your account and data | No | Yes |
+
+Use Win+L when you need security. Use Input Guard when the work on screen must keep going.
+
+## FAQ
+
+### How do I lock my keyboard and mouse without locking the screen in Windows?
+
+Install Input Guard and press `Ctrl+Alt+L`. The screen stays on, programs keep running, and the physical
+keyboard and mouse do nothing until you type your password.
+
+### Will my automation script keep working while the keyboard and mouse are locked?
+
+Yes, if it sends input through Windows (`SendInput`, `keybd_event`, `mouse_event`), as most automation tools
+do. Windows marks that input as injected, and Input Guard only blocks input that is not marked.
+
+### Does it work with remote control software?
+
+Remote input gets through when the remote tool injects it on the PC being controlled. Tools differ and not every
+one has been tested, so try yours before relying on it. The unlock password only works on the physical
+keyboard; typing it remotely does not unlock.
+
+### How do I unlock it, and what if I forget the password?
+
+Type the password; there is no box to click. If you forgot it, press `Ctrl+Alt+Del`, sign out or
+restart, then reset it with `install.ps1 -SetPassword`. If daily auto-lock mode is on, it locks again right after
+you sign in. In that case start Windows in Safe Mode, where the scheduled task does not run, delete
+`.input_guard_state.json` from your user folder, restart normally and reset the password.
+
+### Can it tell me if someone used my computer while I was away?
+
+It shows how many times the keyboard was pressed and the mouse was clicked during the most recent lock, and at
+what time. It does not record which keys were pressed.
+
+### Is it a keylogger?
+
+No. It stores counts and times, never which keys, and the code makes no network connections.
+
+### Can an AI agent install it for me?
+
+Yes. Point the agent at this repo. [AGENTS.md](AGENTS.md) has the steps; you only choose a hotkey and type the
+password yourself.
 
 ## Files
 

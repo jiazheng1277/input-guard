@@ -87,9 +87,20 @@ def lock_steps():
     yield .5
     assert os.path.exists(g.STATUS_PATH)
 
-    key("l", flags=0x40000 | 0x80000)
-    yield 1
-    print("热键上锁:", bool(d.guard)), 
+    for code, flags in ((59, 0x40000), (58, 0xC0000)):   # 像人一样：先按住 ⌃ ⌥，再按 L，再松开
+        ev = mac.key_event(None, code, True)
+        mac._set_flags(ev, flags)
+        mac.post_event(0, ev)
+    yield .1
+    key("l", flags=0xC0000)
+    yield .3
+    assert d.waiting and not d.guard, "热键没反应，或没等松开就锁了 %s" % d.waiting
+    for code, flags in ((58, 0x40000), (59, 0)):
+        ev = mac.key_event(None, code, False)
+        mac._set_flags(ev, flags)
+        mac.post_event(0, ev)
+    yield .6
+    print("热键上锁:", bool(d.guard), "按着:", mac.modifiers_down())
     assert d.guard, "热键没触发上锁"
     assert subprocess.run(["pgrep", "-f", "caffeinate -di"], stdout=subprocess.PIPE).stdout
     del reached[:]

@@ -8,14 +8,16 @@ defaults write -g AppleLanguages -array en
 # 密码窗口：用测试密码，冒充用户打字
 /usr/bin/python3 - <<'PY' &
 import sys, time; sys.path[:0] = [".", "mac"]; import macos as mac
-time.sleep(4)
+import subprocess
+while subprocess.call(["pgrep", "-q", "osascript"]): time.sleep(.2)
+time.sleep(3)
 for word in ("abc", "abc123", "abc123"):
     for c in word: 
         for d in (True, False): mac.post_event(0, mac.key_event(None, mac.US_KEYS[c], d)); time.sleep(.02)
     for d in (True, False): mac.post_event(0, mac.key_event(None, 36, d))
     time.sleep(2)
 PY
-mkdir -p shots; (sleep 3.5; screencapture -x shots/password.png) &
+mkdir -p shots; (until pgrep -q osascript; do sleep .2; done; sleep 2; screencapture -x shots/password.png) &
 ./install.sh --hotkey ctrl+alt+l --wait 3 & pid=$!
 (sleep 45; kill $pid 2>/dev/null) &
 wait $pid; code=$?; echo "install exit $code (2 = waiting for permission)"

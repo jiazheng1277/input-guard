@@ -370,7 +370,9 @@ def screen_locked():
 
 
 def app():
+    # 不出现在程序坞：要在 NSApplication 建立之前说，否则 Python 图标会闪一下
+    send(send(send("NSBundle", "mainBundle"), "infoDictionary"), "setObject:forKey:", nsstr("1"), nsstr("LSUIElement"), ret=None)
     a = send("NSApplication", "sharedApplication")
-    send(a, "setActivationPolicy:", 1)   # 不出现在程序坞
+    send(a, "setActivationPolicy:", 1)
     return a
 

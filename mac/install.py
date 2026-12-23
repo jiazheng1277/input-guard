@@ -20,6 +20,7 @@ sys.path[:0] = [HERE, REPO]
 sys.dont_write_bytecode = True
 
 import core
+from guard_mac import STATUS_PATH as STATUS, parse_hotkey
 from lang import t
 
 LABEL = "com.inputguard.agent"
@@ -28,7 +29,6 @@ APP_DIR = os.path.join(HOME, "Library", "Application Support", "InputGuard")
 PLIST = os.path.join(HOME, "Library", "LaunchAgents", LABEL + ".plist")
 LOCK_APP = os.path.join(HOME, "Applications", "Input Guard.app")
 ERR = os.path.join(HOME, "input_guard_err.txt")
-STATUS = os.path.join(HOME, ".input_guard_status")
 FILES = ["core.py", "lang.py", "mac/macos.py", "mac/guard_mac.py", "mac/panel_mac.py"]
 PYTHON = "/usr/bin/python3"   # 苹果签名的，权限不会因为更新而失效
 DOMAIN = "gui/%d" % os.getuid()
@@ -89,14 +89,13 @@ def status():
 
 
 def install(args):
-    check = [PYTHON, os.path.join(HERE, "guard_mac.py")]
-    for flag, value in (("--check", args.hotkey), ("--check", args.quit_hotkey), ("--check", args.disarm_hotkey),
-                        ("--check-time", args.auto_lock_at)):
-        if value.lower() != "none":
-            r = run(*check, flag, value)
-            if r.returncode:
-                print(r.stdout.decode("utf-8", "replace").strip())
-                return 1
+    try:
+        for value in (args.hotkey, args.disarm_hotkey) + (() if args.quit_hotkey.lower() == "none" else (args.quit_hotkey,)):
+            parse_hotkey(value)
+        core.parse_time(args.auto_lock_at)
+    except ValueError as e:
+        print(e)
+        return 1
     if args.idle_minutes <= 0:
         print(t("闲置分钟必须大于 0", "idle minutes must be above 0"))
         return 1

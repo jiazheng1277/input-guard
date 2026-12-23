@@ -12,18 +12,21 @@ jobs:
       - run: python tests/test_core.py
       - run: python hotkey_guard.py --check "ctrl+alt+l"
   mac:
-    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel], part: [run, install] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - run: /usr/bin/python3 tests/test_core.py
       - run: /usr/bin/python3 -u tests/test_mac.py lock
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'run' }}
+        timeout-minutes: 1
       - run: /usr/bin/python3 -u tests/test_mac.py panel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'run' }}
+        timeout-minutes: 2
       - run: bash tests/test_mac_install.sh
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'install' }}
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: "shots-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
+        with: { name: "shots-${{ matrix.os }}-${{ matrix.part }}", path: shots, if-no-files-found: ignore }

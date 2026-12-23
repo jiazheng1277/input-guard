@@ -23,13 +23,14 @@ import sys
 import time
 from ctypes import wintypes
 
+from lang import t
+
 if os.name != "nt":
     sys.exit("这个脚本只能在 Windows 上运行。")
 
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".input_guard.json")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "input_guard_log.txt")
 TOUCH_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_touches.json")  # 左下角面板读这个
-TOUCH_KEEP_SECONDS = 24 * 3600
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -110,18 +111,18 @@ def hash_pw(pw, salt):
 
 
 def set_password():
-    print("密码只能用小写字母 a-z 和数字 0-9，至少 6 位。解锁时是盲打，没有输入框。")
-    print("Password: a-z and 0-9 only, at least 6 characters. You will type it blind to unlock (no input box).")
-    print("输入时屏幕上不会显示 / Nothing is shown while you type.\n")
-    pw = getpass.getpass("新密码 New password: ").strip().lower()
+    print(t("密码只能用小写字母 a-z 和数字 0-9，至少 6 位。解锁时是盲打，没有输入框。\n输入时屏幕上不会显示。\n",
+            "Password: a-z and 0-9 only, at least 6 characters. You type it blind to unlock (no input box).\n"
+            "Nothing is shown while you type.\n"))
+    pw = getpass.getpass(t("新密码：", "New password: ")).strip().lower()
     if len(pw) < 6 or not all(c.isascii() and c.isalnum() for c in pw):
-        sys.exit("密码不符合要求，没有保存。Password not accepted, nothing saved.")
-    if getpass.getpass("再输一次 Type it again: ").strip().lower() != pw:
-        sys.exit("两次不一致，没有保存。Passwords do not match, nothing saved.")
+        sys.exit(t("密码不符合要求，没有保存。", "Password not accepted, nothing saved."))
+    if getpass.getpass(t("再输一次：", "Type it again: ")).strip().lower() != pw:
+        sys.exit(t("两次不一致，没有保存。", "Passwords do not match, nothing saved."))
     salt = os.urandom(8).hex()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump({"salt": salt, "hash": hash_pw(pw, salt), "length": len(pw)}, f)
-    print("已保存到 %s（只存哈希，不存明文）。Saved (hash only, never the password)." % CONFIG_PATH)
+    print(t("已保存到 %s（只存哈希，不存明文）。", "Saved to %s (hash only, never the password).") % CONFIG_PATH)
 
 
 def vk_to_char(vk):
@@ -134,26 +135,26 @@ def vk_to_char(vk):
     return None
 
 
-def load_touches():
-    """读最近 24 小时的旧记录，读不到就当没有。"""
-    now = time.time()
+def unfinished_touches():
+    """上次锁着时被强制重启、没有解锁：那次的记录接着算，不能让重启把痕迹清掉。"""
     try:
         with open(TOUCH_PATH, encoding="utf-8") as f:
             raw = json.load(f)
-        return {k: [t for t in raw.get(k, []) if now - t < TOUCH_KEEP_SECONDS] for k in ("keyboard", "mouse")}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {"keyboard": [], "mouse": []}
+        if raw.get("open"):
+            return list(raw["keyboard"]), list(raw["mouse"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return [], []
 
 
 class Guard:
     def __init__(self, cfg):
         self.cfg = cfg
         self.buf = ""
-        self.keys = []         # 实体按键的时间（只记时间，不记是哪个键）
-        self.clicks = []       # 实体鼠标点击的时间
+        # 本次上锁期间实体按键 / 鼠标点击的时间（只记时间，不记是哪个键）
+        self.keys, self.clicks = unfinished_touches()
         self.held = set()      # 正按着的键：按住不放只算一次
         self.buf_starts = []   # buf 里每个字符对应 keys 的下标，解锁时用来扣掉密码
-        self.old_touches = load_touches()
         self.unlocked = False
         self.kb_hook = None
         self.ms_hook = None
@@ -162,8 +163,8 @@ class Guard:
         self._ms_proc = HOOKPROC(self._on_mouse)
 
     def save_touches(self):
-        data = {"keyboard": self.old_touches["keyboard"] + self.keys,
-                "mouse": self.old_touches["mouse"] + self.clicks}
+        # 每次上锁覆盖上一次的记录；open 表示还没解锁
+        data = {"keyboard": self.keys, "mouse": self.clicks, "open": not self.unlocked}
         try:
             tmp = TOUCH_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:

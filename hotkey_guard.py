@@ -29,6 +29,8 @@ import threading
 import time
 from ctypes import wintypes
 
+from lang import t
+
 if os.name != "nt":
     sys.exit("这个脚本只能在 Windows 上运行。")
 
@@ -135,14 +137,14 @@ def parse_hotkey(text):
     """'ctrl+alt+l' -> (mods, vk)。写法不对抛 ValueError。"""
     parts = [p.strip().lower() for p in text.split("+") if p.strip()]
     if not parts:
-        raise ValueError("热键为空 / empty hotkey")
+        raise ValueError(t("热键为空", "empty hotkey"))
     mods, vk = 0, None
     for p in parts:
         if p in MODS:
             mods |= MODS[p]
             continue
         if vk is not None:
-            raise ValueError("只能有一个主键 / only one main key allowed: %s" % text)
+            raise ValueError(t("只能有一个主键：%s", "only one main key allowed: %s") % text)
         if len(p) == 1 and p.isascii() and p.isalnum():
             vk = ord(p.upper())
         elif p[0] == "f" and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
@@ -150,11 +152,12 @@ def parse_hotkey(text):
         elif p in NAMED_KEYS:
             vk = NAMED_KEYS[p]
         else:
-            raise ValueError("不认识的键 / unknown key: %s" % p)
+            raise ValueError(t("不认识的键：%s", "unknown key: %s") % p)
     if vk is None:
-        raise ValueError("缺少主键 / missing main key: %s" % text)
+        raise ValueError(t("缺少主键：%s", "missing main key: %s") % text)
     if mods == 0 and not (0x70 <= vk <= 0x87 or vk == 0x13):
-        raise ValueError("普通键必须配修饰键（ctrl/alt/shift/win），否则打字时会误触 / a normal key needs ctrl/alt/shift/win: %s" % text)
+        raise ValueError(t("普通键必须配修饰键（ctrl/alt/shift/win），否则打字时会误触：%s",
+                           "a normal key needs ctrl/alt/shift/win: %s") % text)
     return mods, vk
 
 
@@ -164,14 +167,13 @@ def pretty(hotkey):
 
 
 def build_tips(lock_key, disarm_key, quit_key, at):
-    """左下角面板的快捷键说明；没启用的传 None，不会列出来。"""
-    tips = [(pretty(lock_key), "马上锁上  Lock now"),
-            ("密码 Password", "锁着时直接打，解锁  Type it blind to unlock")]
+    """左下角面板的快捷键说明 [(按键, 中文, 英文)]；没启用的传 None，不会列出来。"""
+    tips = [(pretty(lock_key), "马上锁上，盲打密码解锁", "Lock now; type your password blind to unlock")]
     if disarm_key:
-        tips.append((pretty(disarm_key), "关掉自动上锁，到下次 %02d:%02d\nAuto-lock off until next %02d:%02d" % (at + at)))
+        tips.append((pretty(disarm_key), "关掉自动上锁，到下次 %02d:%02d" % at, "Auto-lock off until next %02d:%02d" % at))
     if quit_key:
-        tips.append((pretty(quit_key), "退出程序，下次登录恢复\nQuit until next sign-in"))
-    tips.append(("Ctrl+Alt+Del", "锁着也能按，可登出或重启\nWorks while locked: sign out or restart"))
+        tips.append((pretty(quit_key), "退出程序，下次登录恢复", "Quit until next sign-in"))
+    tips.append(("Ctrl+Alt+Del", "锁着也能按，可登出或重启", "Works while locked: sign out or restart"))
     return tips
 
 
@@ -186,7 +188,7 @@ def parse_time(text):
             return h, m
     except ValueError:
         pass
-    raise ValueError("时间要写成 HH:MM（例如 21:30），或 none 关闭 / use HH:MM or none: %s" % text)
+    raise ValueError(t("时间要写成 HH:MM（例如 21:30），或 none 关闭：%s", "use HH:MM (e.g. 21:30) or none: %s") % text)
 
 
 # ---------------- 按键状态 ----------------

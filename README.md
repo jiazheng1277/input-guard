@@ -60,10 +60,12 @@ Hotkeys: any of `ctrl` / `alt` / `shift` / `win` plus one key (`a-z`, `0-9`, `f1
 ### See if anyone touched it
 
 After unlocking, move the mouse to the **very bottom-left corner** of the screen. The counts appear as
-「键盘 Keyboard ×N / 鼠标 Mouse ×N」. Click a row to see the times; move away and it disappears. No
-counts show if nobody touched it in the last 24 hours, and the panel never shows while locked. No setup needed.
+"Keyboard ×N / Mouse ×N". Click a row to see the times; move away and it disappears. Counts are for the
+**most recent lock only** and refresh every time you unlock. No counts show if nobody touched it, and the
+panel never shows while locked. No setup needed.
 
-Click the 💡 at the bottom for what each hotkey does, using the hotkeys you configured.
+Click the 💡 at the bottom for what each hotkey does, using the hotkeys you configured. The 中文 / EN button
+switches language and is remembered; until then it follows the Windows display language.
 
 Only counts and times are recorded, **never which keys**. The mouse counts clicks, not movement. The
 password that unlocks is not counted.
@@ -83,13 +85,14 @@ password that unlocks is not counted.
 | --- | --- |
 | `input_guard.py` | The lock: blocks physical input, lets injected input through, recognises the password |
 | `hotkey_guard.py` | Background daemon: hotkeys and daily auto-lock |
+| `lang.py` | Interface language (English / Chinese) |
 | `touch_panel.py` | Hidden corner panel, started by `hotkey_guard.py` |
 | `run_lock_hidden.pyw` | Locks once without a window (used by the desktop icon) |
 | `install.ps1` | Install, reconfigure, uninstall |
 
 Your data stays in your user folder, not in the repo: `.input_guard.json` (password salt and hash),
-`.input_guard_state.json` (auto-lock mode), `.input_guard_touches.json` (touch times, last 24 hours),
-`input_guard_log.txt`, `input_guard_err.txt`, `input_guard_install.txt`. The logs are in Chinese.
+`.input_guard_state.json` (auto-lock mode), `.input_guard_touches.json` (touch times, most recent lock),
+`.input_guard_lang` (chosen language), `input_guard_log.txt`, `input_guard_err.txt`, `input_guard_install.txt`. The logs are in Chinese.
 
 ## Limits
 

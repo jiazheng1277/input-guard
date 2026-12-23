@@ -304,7 +304,7 @@ class Daemon:
             if mac.allowed():
                 timer.stop()
                 self._ready()
-            elif time.monotonic() - since > 120:
+            elif time.monotonic() - since > 30:
                 os._exit(1)   # 换一个新进程再等，免得系统一直给旧答案
         timer = mac.Timer(1, check)
 

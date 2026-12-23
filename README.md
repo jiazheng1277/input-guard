@@ -1,8 +1,8 @@
-# Input Guard: lock the keyboard and mouse on Windows without locking the screen
+# Input Guard: lock the keyboard and mouse on Windows and Mac without locking the screen
 
 English | [中文](README.zh-CN.md)
 
-**Input Guard is a free, open-source tool for Windows 10 and 11 that blocks the physical keyboard and mouse
+**Input Guard is a free, open-source tool for Windows 10, Windows 11 and macOS that blocks the physical keyboard and mouse
 while the screen stays on and your programs keep running.** Press a hotkey to lock and type your password to
 unlock. Input sent by software, such as automation scripts, RPA bots and AI agents that control the computer,
 still gets through.
@@ -11,23 +11,23 @@ still gets through.
 
 ## When to use it
 
-- **A script, RPA bot or AI agent is controlling your PC** and nobody should bump the mouse or keyboard
-- **You control the PC remotely** and want to stop people sitting at it from interfering
+- **A script, RPA bot or AI agent is controlling your computer** and nobody should bump the mouse or keyboard
+- **You control the computer remotely** and want to stop people sitting at it from interfering
 - **You leave a long job running overnight** and want the screen visible but the inputs dead
 - **You want to know if someone touched your computer** while you were away, and when
 
 ## Features
 
 - Global hotkey locks instantly, default `Ctrl+Alt+L`, configurable
-- No window, no countdown, no UAC prompt (after the first install)
+- No window, no countdown, no permission prompt after the first install
 - No third-party packages, no network access, no telemetry
 - Starts at every sign-in
 - Optional daily auto-lock: locks at a set time, relocks after a while idle, until someone turns it off
-- Double-clicking `InputGuard.vbs` on the desktop also locks
+- An icon also locks: `InputGuard.vbs` on the Windows desktop, `Input Guard` in `~/Applications` on a Mac
 - Hidden corner panel: was the keyboard / mouse touched while locked, how many times, and when
 - Log of every lock and unlock
 
-## Install
+## Install on Windows
 
 Needs Windows 10/11 and Python 3 ([python.org](https://www.python.org/downloads/)). No other packages.
 
@@ -42,9 +42,34 @@ powershell -ExecutionPolicy Bypass -File install.ps1
    Only a salted hash is stored
 3. Done. Press `Ctrl+Alt+L` to try it, then type your password blind to unlock
 
-Using an AI agent? Give it this repo; [AGENTS.md](AGENTS.md) tells it what to do.
+Using an AI agent? Give it this repo; [AGENTS.md](AGENTS.md) tells it what to do. There is nothing to compile and no
+app to download: the source is the product.
+
+## Install on a Mac
+
+> **The Mac version is new and has not been tried by a person on a real Mac yet.** It passes automated tests on
+> GitHub's Macs (macOS 15 on Intel, macOS 26 on Apple silicon), but nobody can press a physical key there. If you try it,
+> please [open an issue](https://github.com/jiazheng1277/input-guard/issues) to say how it went.
+
+Needs macOS 12 or later and Apple's command line tools, which include Python (`xcode-select --install`). No other packages, no `sudo`.
+
+```bash
+git clone https://github.com/jiazheng1277/input-guard.git
+cd input-guard
+./install.sh
+```
+
+1. Set an unlock password in the window that opens
+2. The Accessibility page of System Settings opens. Turn on the switch next to **python3**. macOS only lets a person do this
+3. Done. Press `Control+Option+L` to try it, then type your password blind to unlock
+
+The switch belongs to Apple's Python, so other scripts run by `/usr/bin/python3` in the background may get the same
+permission. Turn it off if you uninstall.
 
 ## Options
+
+On a Mac the options have the same meaning: `./install.sh --hotkey "ctrl+alt+l" --auto-lock-at 21:30 --idle-minutes 15`,
+`--quit-hotkey`, `--disarm-hotkey`, `--set-password`, `--no-app-icon`, `--uninstall`. The table is for Windows.
 
 | Goal | Command |
 | --- | --- |
@@ -61,30 +86,32 @@ Put `powershell -ExecutionPolicy Bypass -File` in front of each. Re-running keep
 **any option you leave out goes back to its default**: if you use auto-lock, include `-AutoLockAt` every time.
 
 Hotkeys: any of `ctrl` / `alt` / `shift` / `win` plus one key (`a-z`, `0-9`, `f1-f24`, `pause`, `space`,
-`home`, `end`, `insert`, `delete`, `pageup`, `pagedown`), joined with `+`.
+`home`, `end`, `insert`, `delete`, `pageup`, `pagedown`), joined with `+`. On a Mac use `cmd` instead of `win`; `alt` is
+Option, function keys go up to `f20`, and there is no `pause` or `insert`.
 
 ## Use
 
-- **Lock**: press the hotkey, or double-click `InputGuard.vbs` on the desktop
+- **Lock**: press the hotkey, or open the icon
 - **Unlock**: type your password (there is no input box; case does not matter)
 - **Quit the daemon**: `Ctrl+Alt+Q` (it starts again at the next sign-in)
-- **Way out**: no program can block `Ctrl+Alt+Del`; sign out or restart from there
+- **Way out**: on Windows no program can block `Ctrl+Alt+Del`; sign out or restart from there. On a Mac, hold the power
+  button to force it off (unsaved work is lost)
 
 ### See if anyone touched it
 
 After unlocking, move the mouse to the **very bottom-left corner** of the screen. A small card fades
 in with a keyboard and a mouse icon, each with a count. Click one to see the times; move away and it fades
-out. It follows the Windows light / dark theme. Counts are for the
+out. It follows the system light / dark theme. Counts are for the
 **most recent lock only** and refresh every time you unlock. No counts show if nobody touched it, and the
 panel never shows while locked. No setup needed.
 
 Click the light bulb for what each hotkey does, using the hotkeys you configured. The palette icon next to it
 switches between two skins, Minimal and Liquid Glass, and is remembered. The 中 / EN button
-switches language and is remembered; until then it follows the Windows display language.
+switches language and is remembered; until then it follows the system language.
 
-Liquid Glass refracts what is behind the panel, so it takes a picture of that corner of the screen each time the
+On Windows, Liquid Glass refracts what is behind the panel, so it takes a picture of that corner of the screen each time the
 panel appears. The picture stays in memory and is never saved or sent. If Direct3D 11 is unavailable, only
-Minimal is offered.
+Minimal is offered. On a Mac it is the system's own Liquid Glass (macOS 26) or blur (earlier), and no picture is taken.
 
 Only counts and times are recorded, **never which keys**. The mouse counts clicks, not movement. The
 password that unlocks is not counted.
@@ -97,6 +124,15 @@ password that unlocks is not counted.
 3. While unlocked, press `Ctrl+Alt+U` to turn it off until the set time the next day
 4. It never unlocks by itself. If the mode is still on after a restart or sign-in, it locks right away
 5. Only physical input counts as activity, so it still locks while scripts run overnight
+
+### What is different on a Mac
+
+- **When macOS itself is locked**, input is let through so you can type your login password. Back on the desktop, Input
+  Guard blocks again
+- **It will not lock while a password field is active.** macOS hides keys from every program then, so your unlock password could
+  not be read. If a password field stays active for 2 minutes while locked, it unlocks and says so in the log
+- **If the Accessibility switch is turned off while locked**, it unlocks
+- The display stays on while locked, because macOS would otherwise lock itself and stop your automation
 
 ## Input Guard or Windows lock (Win+L)?
 
@@ -122,6 +158,11 @@ keyboard and mouse do nothing until you type your password.
 Yes, if it sends input through Windows (`SendInput`, `keybd_event`, `mouse_event`), as most automation tools
 do. Windows marks that input as injected, and Input Guard only blocks input that is not marked.
 
+### Does it work on a Mac?
+
+Yes, with the note [above](#install-on-a-mac): it passes automated tests on real Macs but still needs a person to try it
+with a physical keyboard. Input sent by a program, for example with `CGEventPost`, gets through.
+
 ### Does it work with remote control software?
 
 Remote input gets through when the remote tool injects it on the PC being controlled. Tools differ and not every
@@ -134,6 +175,9 @@ Type the password; there is no box to click. If you forgot it, press `Ctrl+Alt+D
 restart, then reset it with `install.ps1 -SetPassword`. If daily auto-lock mode is on, it locks again right after
 you sign in. In that case start Windows in Safe Mode, where the scheduled task does not run, delete
 `.input_guard_state.json` from your user folder, restart normally and reset the password.
+
+On a Mac, hold the power button to switch it off, start again, and run `./install.sh --set-password`. If auto-lock mode is
+on, try the same steps in macOS safe mode; this has not been tested.
 
 ### Can it tell me if someone used my computer while I was away?
 
@@ -153,14 +197,17 @@ password yourself.
 
 | File | Purpose |
 | --- | --- |
-| `input_guard.py` | The lock: blocks physical input, lets injected input through, recognises the password |
-| `hotkey_guard.py` | Background daemon: hotkeys and daily auto-lock |
+| `core.py` | Shared by Windows and Mac: password, counts, schedule |
+| `input_guard.py` | The Windows lock: blocks physical input, lets injected input through, recognises the password |
+| `hotkey_guard.py` | Windows background daemon: hotkeys and daily auto-lock |
 | `lang.py` | Interface language (English / Chinese) |
 | `touch_panel.py` | Hidden corner panel, started by `hotkey_guard.py` |
 | `glass.py` | The Liquid Glass skin, using the Direct3D 11 built into Windows |
 | `gfx.py` | Draws the panel with the GDI+ built into Windows |
 | `run_lock_hidden.pyw` | Locks once without a window (used by the desktop icon) |
-| `install.ps1` | Install, reconfigure, uninstall |
+| `install.ps1` | Windows: install, reconfigure, uninstall |
+| `install.sh`, `mac/` | The Mac version: installer, lock and daemon, panel |
+| `tests/` | Automated tests; the Mac ones only run on GitHub |
 
 Your data stays in your user folder, not in the repo: `.input_guard.json` (password salt and hash),
 `.input_guard_state.json` (auto-lock mode), `.input_guard_touches.json` (touch times, most recent lock),
@@ -169,9 +216,9 @@ Your data stays in your user folder, not in the repo: `.input_guard.json` (passw
 ## Limits
 
 - This stops people casually touching your computer. It is not a security boundary: anyone can sign out
-  with `Ctrl+Alt+Del`, and anyone who can read your user folder could crack a short password offline.
+  with `Ctrl+Alt+Del` or switch a Mac off, and anyone who can read your user folder could crack a short password offline.
 - The computer does not sleep while locked.
-- It runs as administrator so that it also works when an administrator window is in front.
+- On Windows it runs as administrator so that it also works when an administrator window is in front.
 
 ## License
 

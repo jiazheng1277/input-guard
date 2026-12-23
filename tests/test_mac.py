@@ -124,7 +124,8 @@ def lock_steps():
         yield random.choice((.2, .5))
         p = mac.cursor_at()
         assert abs(p.x - 300) < 2 and abs(p.y - 300) < 2, ("光标被移动了", i, p.x, p.y)
-    mac.warp_cursor(mac.Point(200, 200))       # 自动化直接搬光标：半秒后以新位置为准
+    yield 1.3
+    mac.warp_cursor(mac.Point(200, 200))       # 没人推鼠标时，自动化直接搬光标：半秒后以新位置为准
     yield 1.9
     mouse(5, 600, 500, human=True)
     yield .4

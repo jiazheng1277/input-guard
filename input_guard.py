@@ -28,6 +28,8 @@ if os.name != "nt":
 
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".input_guard.json")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "input_guard_log.txt")
+TOUCH_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_touches.json")  # 左下角面板读这个
+TOUCH_KEEP_SECONDS = 24 * 3600
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -35,6 +37,7 @@ HC_ACTION = 0
 WM_KEYDOWN = 0x0100
 WM_SYSKEYDOWN = 0x0104
 WM_TIMER = 0x0113
+MOUSE_DOWN = (0x0201, 0x0204, 0x0207, 0x020B)  # 左 / 右 / 中 / 侧键按下
 LLKHF_INJECTED = 0x10
 LLMHF_INJECTED = 0x01
 ES_CONTINUOUS = 0x80000000
@@ -129,13 +132,26 @@ def vk_to_char(vk):
     return None
 
 
+def load_touches():
+    """读最近 24 小时的旧记录，读不到就当没有。"""
+    now = time.time()
+    try:
+        with open(TOUCH_PATH, encoding="utf-8") as f:
+            raw = json.load(f)
+        return {k: [t for t in raw.get(k, []) if now - t < TOUCH_KEEP_SECONDS] for k in ("keyboard", "mouse")}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"keyboard": [], "mouse": []}
+
+
 class Guard:
     def __init__(self, cfg):
         self.cfg = cfg
         self.buf = ""
-        self.blocked = 0
-        self.first_blocked = None
-        self.last_blocked = None
+        self.keys = []         # 实体按键的时间（只记时间，不记是哪个键）
+        self.clicks = []       # 实体鼠标点击的时间
+        self.held = set()      # 正按着的键：按住不放只算一次
+        self.buf_starts = []   # buf 里每个字符对应 keys 的下标，解锁时用来扣掉密码
+        self.old_touches = load_touches()
         self.unlocked = False
         self.kb_hook = None
         self.ms_hook = None
@@ -143,26 +159,36 @@ class Guard:
         self._kb_proc = HOOKPROC(self._on_key)
         self._ms_proc = HOOKPROC(self._on_mouse)
 
-    def _count(self):
-        now = time.strftime("%H:%M:%S")
-        self.blocked += 1
-        if self.first_blocked is None:
-            self.first_blocked = now
-        self.last_blocked = now
+    def save_touches(self):
+        data = {"keyboard": self.old_touches["keyboard"] + self.keys,
+                "mouse": self.old_touches["mouse"] + self.clicks}
+        try:
+            tmp = TOUCH_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, TOUCH_PATH)
+        except OSError as e:
+            log("警告：触碰记录写不进去：%s" % e)
 
     def _on_key(self, n_code, w_param, l_param):
         try:
             if n_code == HC_ACTION and not self.unlocked:
                 info = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if not (info.flags & LLKHF_INJECTED):
-                    if w_param in (WM_KEYDOWN, WM_SYSKEYDOWN):
-                        self._count()
+                    if w_param not in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                        self.held.discard(info.vkCode)
+                    else:
+                        if info.vkCode not in self.held:
+                            self.held.add(info.vkCode)
+                            self.keys.append(time.time())
                         ch = vk_to_char(info.vkCode)
                         if ch:
                             n = self.cfg["length"]
                             self.buf = (self.buf + ch)[-n:]
+                            self.buf_starts = (self.buf_starts + [max(len(self.keys) - 1, 0)])[-n:]
                             if len(self.buf) == n and hash_pw(self.buf, self.cfg["salt"]) == self.cfg["hash"]:
                                 self.unlocked = True
+                                del self.keys[self.buf_starts[0]:]  # 解锁密码不算「有人碰」
                                 user32.PostQuitMessage(0)
                     return 1  # 吞掉实体按键
         except Exception:
@@ -174,8 +200,8 @@ class Guard:
             if n_code == HC_ACTION and not self.unlocked:
                 info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 if not (info.flags & LLMHF_INJECTED):
-                    if w_param != 0x0200:  # 鼠标移动太频繁，不计数，只计点击和滚轮
-                        self._count()
+                    if w_param in MOUSE_DOWN:  # 只计点击，不计移动和滚轮
+                        self.clicks.append(time.time())
                     return 1  # 吞掉实体鼠标事件（含移动）
         except Exception:
             pass
@@ -216,6 +242,7 @@ class Guard:
                     reason = "试锁时间到，自动解开"
                     break
                 if msg.wParam == rehook_id:
+                    self.save_touches()  # 定期存一次，锁着时被强制重启也不丢
                     self.remove()
                     if not self.install():
                         log("警告：重挂钩子失败，保护已失效。")
@@ -226,9 +253,12 @@ class Guard:
         kernel32.SetThreadExecutionState(ES_CONTINUOUS)
         if locked_mark:
             kernel32.CloseHandle(locked_mark)
-        if self.blocked:
-            log("已解锁（%s）。期间挡掉 %d 次实体按键/点击，第一次 %s，最后一次 %s。"
-                % (reason, self.blocked, self.first_blocked, self.last_blocked))
+        self.save_touches()
+        touched = self.keys + self.clicks
+        if touched:
+            first, last = (time.strftime("%H:%M:%S", time.localtime(t)) for t in (min(touched), max(touched)))
+            log("已解锁（%s）。期间有人碰过：键盘 %d 次，鼠标 %d 次，第一次 %s，最后一次 %s。"
+                % (reason, len(self.keys), len(self.clicks), first, last))
         else:
             log("已解锁（%s）。期间没有人碰过键盘鼠标。" % reason)
         try:

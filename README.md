@@ -8,7 +8,8 @@ Windows 上的「实体输入锁」：按一下热键，**坐在电脑前的人�
 - 登录后自动生效
 - 可选定时自动上锁：每天到点没锁就锁，解锁后闲置一段时间再锁，直到有人手动关闭
 - 桌面 `InputGuard.vbs` 双击也能上锁
-- 日志记录每次上锁 / 解锁时间、期间被挡掉多少次实体输入
+- 左下角隐藏小面板：上锁期间有没有人碰过键盘 / 鼠标，各多少次、什么时候
+- 日志记录每次上锁 / 解锁时间
 
 ## 安装
 
@@ -50,6 +51,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 - **退出热键守护**：`Ctrl+Alt+Q`（下次登录自动重启）
 - **逃生口**：`Ctrl+Alt+Del` 任何程序都拦不了，从那里可以登出或重启
 
+### 看有没有人碰过
+
+解锁后把鼠标移到屏幕**最左下角**，会出现「键盘 N 次 / 鼠标 N 次」，点其中一行才显示时间，移开就消失。
+最近 24 小时没人碰过就什么都不显示，上锁期间也不显示。装好就有，不用设置。
+
+只记次数和时间，**不记按了什么键**；鼠标只算点击，不算移动；解开锁的那次密码不算在内。
+
 ### 定时自动上锁（`-AutoLockAt`）
 
 1. 每天到设定时间（如 21:30）进入「自动上锁模式」，当时没锁就立刻锁上
@@ -66,12 +74,14 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 | --- | --- |
 | `input_guard.py` | 上锁本体：低级键鼠钩子，吞掉实体输入、放行注入输入、识别盲打密码 |
 | `hotkey_guard.py` | 后台热键守护，按热键无窗口启动 `input_guard.py` |
+| `touch_panel.py` | 左下角隐藏小面板，由 `hotkey_guard.py` 启动 |
 | `run_lock_hidden.pyw` | 无窗口上锁一次（计划任务 `InputGuard Lock` 用） |
 | `install.ps1` | 安装 / 重新配置 / 卸载 |
 
 运行数据都在用户目录，不在仓库里：
 
 - `~/.input_guard.json`：密码的盐和哈希
+- `~/.input_guard_touches.json`：最近 24 小时的触碰时间（不含按键内容）
 - `~/input_guard_log.txt`：上锁 / 解锁日志
 - `~/input_guard_err.txt`：上锁进程的错误输出（排查用）
 - `~/input_guard_install.txt`：最近一次安装的结果

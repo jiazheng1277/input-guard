@@ -17,7 +17,8 @@ while letting injected input through, until the user blind-types their password.
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Hotkey "<hotkey>" [-AutoLockAt 21:30 -IdleMinutes 15]
    ```
-   Warn the user: if the install runs after today's `-AutoLockAt` time, it locks right away.
+   Warn the user: if the install runs after today's `-AutoLockAt` time, or auto-lock mode is still on
+   (`"armed": true` in `~/.input_guard_state.json`), it locks right away.
 3. Tell the user, before running it, that they must:
    - click **Yes** on the UAC prompt, and
    - type the unlock password in the window that pops up (lowercase letters + digits, 6+ chars),
@@ -33,6 +34,9 @@ while letting injected input through, until the user blind-types their password.
   without `--test`). It blocks the user's keyboard and mouse. Ask the user to press the hotkey.
 - To check it is running: `Get-ScheduledTask 'InputGuard*'` (Hotkey task should be `Running`),
   and the last line of `~/input_guard_log.txt` should say `热键守护已启动`.
+- After install, tell the user: move the mouse to the bottom-left corner of the screen to see how many
+  times the keyboard / mouse was touched while locked (last 24 h); click a row for the times. Nothing
+  shows if nobody touched it. No setup needed.
 - Lock failures land in `~/input_guard_err.txt`.
 
 ## Other commands

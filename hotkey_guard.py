@@ -444,6 +444,11 @@ def main():
         "；%s，%s 关闭当天模式%s" % (schedule.describe(), args.disarm_hotkey,
                                   "（当前在模式中）" if schedule.armed else "") if schedule else "",
         "（dry-run 模式）" if args.dry_run else ""))
+    try:
+        import touch_panel
+        touch_panel.start(is_locked, log)
+    except Exception as e:  # 面板坏了不能影响上锁
+        log("警告：左下角面板启动失败（不影响上锁）：%s" % e)
     if schedule:
         schedule.tick(lock)
 

@@ -13,7 +13,6 @@ touch_panel.py — 左下角隐藏小面板：最近一次上锁期间有没有�
 2. 底下一排按钮位置固定，内容在它们上方展开，所以点完鼠标一定还在面板里。
 """
 import ctypes
-import json
 import os
 import threading
 import time
@@ -21,15 +20,13 @@ import winreg
 from ctypes import wintypes
 
 import gfx
+from core import KINDS, TOUCH_PATH, headline, load_touches as load, time_rows
 from lang import get_lang, set_lang, t
 
-TOUCH_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_touches.json")
 SKIN_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_skin")
 CORNER_PX = 4             # 离左下角多近算「到角落」
 IDLE_MS, FRAME_MS = 120, 15
 LEAVE_SECONDS = 0.25      # 鼠标不小心滑出去一下，不马上消失
-MAX_ROWS = 6              # 时间最多列几行，保持小巧
-KINDS = ("keyboard", "mouse")
 
 # 尺寸都是 96 DPI 下的像素，显示时按屏幕缩放
 EDGE, RADIUS, SHADOW = 12, 12, 20
@@ -39,40 +36,6 @@ F_ICON, F_ZH = ("Segoe Fluent Icons", "Segoe MDL2 Assets"), ("Microsoft YaHei UI
 # 只用黑白灰：strong 重点，soft 平时，faint 分隔线
 DARK = {"card": 0xFF1C1C1E, "rim": 0x24FFFFFF, "strong": 0xFFF5F5F7, "soft": 0xFF98989F, "faint": 0x1AFFFFFF, "shadow": 4}
 LIGHT = {"card": 0xFFFFFFFF, "rim": 0x12000000, "strong": 0xFF1D1D1F, "soft": 0xFF74747A, "faint": 0x14000000, "shadow": 2}
-
-
-# ---------------- 数据 ----------------
-
-def load(path=TOUCH_PATH):
-    """最近一次上锁期间的记录：{'keyboard': [时间戳...], 'mouse': [...]}。"""
-    try:
-        with open(path, encoding="utf-8") as f:
-            raw = json.load(f)
-        return {k: sorted(raw.get(k, [])) for k in KINDS}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {k: [] for k in KINDS}
-
-
-def time_rows(stamps, now=None):
-    """[(时间, 次数)]：同一分钟合并，最新的在上面；不是今天的带日期；太多时只列最近几行。"""
-    today = time.strftime("%m/%d", time.localtime(now))
-    rows = []
-    for ts in sorted(stamps, reverse=True):
-        day, clock = time.strftime("%m/%d %H:%M", time.localtime(ts)).split()
-        label = clock if day == today else day + "  " + clock
-        if rows and rows[-1][0] == label:
-            rows[-1][1] += 1
-        else:
-            rows.append([label, 1])
-    if len(rows) > MAX_ROWS:
-        rows[MAX_ROWS - 1:] = [[t("更早", "Earlier"), sum(n for _, n in rows[MAX_ROWS - 1:])]]
-    return [(label, "×%d" % n) for label, n in rows]
-
-
-def headline(kind, n):
-    if kind == "keyboard":
-        return t("键盘被按了 %d 次" % n, "Keyboard Pressed %d Time%s" % (n, "" if n == 1 else "s"))
-    return t("鼠标被点了 %d 次" % n, "Mouse Clicked %d Time%s" % (n, "" if n == 1 else "s"))
 
 
 def saved_skin():

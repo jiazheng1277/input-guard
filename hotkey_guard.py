@@ -20,8 +20,6 @@ pause、space、home、end、insert、delete、pageup、pagedown），用 + 连�
 """
 import argparse
 import ctypes
-import datetime
-import json
 import os
 import subprocess
 import sys
@@ -29,6 +27,8 @@ import threading
 import time
 from ctypes import wintypes
 
+import core
+from core import STATE_PATH, build_tips, log, parse_time, split_hotkey
 from lang import t
 
 if os.name != "nt":
@@ -102,27 +102,10 @@ kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 LOCK_ID = 1
 QUIT_ID = 2
 DISARM_ID = 3
-HOME = os.path.expanduser("~")
-LOG_PATH = os.path.join(HOME, "input_guard_log.txt")
-ERR_PATH = os.path.join(HOME, "input_guard_err.txt")
-STATE_PATH = os.path.join(HOME, ".input_guard_state.json")
+ERR_PATH = os.path.join(core.HOME, "input_guard_err.txt")
 
 _guard_proc = None
 _watch_vks = MODIFIER_VKS
-
-
-def log(msg):
-    line = "%s  %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
-    try:
-        with open(LOG_PATH, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except OSError:
-        pass
-    if sys.stdout is not None:
-        try:
-            print(line, flush=True)
-        except Exception:
-            pass
 
 
 def beep():
@@ -135,60 +118,20 @@ def beep():
 
 def parse_hotkey(text):
     """'ctrl+alt+l' -> (mods, vk)。写法不对抛 ValueError。"""
-    parts = [p.strip().lower() for p in text.split("+") if p.strip()]
-    if not parts:
-        raise ValueError(t("热键为空", "empty hotkey"))
-    mods, vk = 0, None
-    for p in parts:
-        if p in MODS:
-            mods |= MODS[p]
-            continue
-        if vk is not None:
-            raise ValueError(t("只能有一个主键：%s", "only one main key allowed: %s") % text)
-        if len(p) == 1 and p.isascii() and p.isalnum():
-            vk = ord(p.upper())
-        elif p[0] == "f" and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
-            vk = 0x6F + int(p[1:])
-        elif p in NAMED_KEYS:
-            vk = NAMED_KEYS[p]
-        else:
-            raise ValueError(t("不认识的键：%s", "unknown key: %s") % p)
-    if vk is None:
-        raise ValueError(t("缺少主键：%s", "missing main key: %s") % text)
+    used, main = split_hotkey(text, {k: k for k in MODS}, NAMED_KEYS, 24)
+    mods = 0
+    for m in used:
+        mods |= MODS[m]
+    if main in NAMED_KEYS:
+        vk = NAMED_KEYS[main]
+    elif len(main) == 1:
+        vk = ord(main.upper())
+    else:
+        vk = 0x6F + int(main[1:])
     if mods == 0 and not (0x70 <= vk <= 0x87 or vk == 0x13):
         raise ValueError(t("普通键必须配修饰键（ctrl/alt/shift/win），否则打字时会误触：%s",
                            "a normal key needs ctrl/alt/shift/win: %s") % text)
     return mods, vk
-
-
-def pretty(hotkey):
-    """'ctrl+alt+l' -> 'Ctrl+Alt+L'，给面板显示用。"""
-    return "+".join(p.strip().capitalize() for p in hotkey.split("+") if p.strip())
-
-
-def build_tips(lock_key, disarm_key, quit_key, at):
-    """左下角面板的快捷键说明 [(按键, 中文, 英文)]；没启用的传 None，不会列出来。"""
-    tips = [(pretty(lock_key), "马上锁上，盲打密码解锁", "Lock now; type your password blind to unlock")]
-    if disarm_key:
-        tips.append((pretty(disarm_key), "关掉自动上锁，到下次 %02d:%02d" % at, "Auto-lock off until next %02d:%02d" % at))
-    if quit_key:
-        tips.append((pretty(quit_key), "退出程序，下次登录恢复", "Quit until next sign-in"))
-    tips.append(("Ctrl+Alt+Del", "锁着也能按，可登出或重启", "Works while locked: sign out or restart"))
-    return tips
-
-
-def parse_time(text):
-    """'21:30' -> (21, 30)；'none' -> None。"""
-    if text.lower() == "none":
-        return None
-    try:
-        h, m = text.split(":")
-        h, m = int(h), int(m)
-        if 0 <= h <= 23 and 0 <= m <= 59:
-            return h, m
-    except ValueError:
-        pass
-    raise ValueError(t("时间要写成 HH:MM（例如 21:30），或 none 关闭：%s", "use HH:MM (e.g. 21:30) or none: %s") % text)
 
 
 # ---------------- 按键状态 ----------------
@@ -334,68 +277,9 @@ def launch_guard(script_path, why, dry_run=False):
 
 # ---------------- 定时自动上锁 ----------------
 
-class Schedule:
-    """到点进入自动上锁模式（单向，直到有人按关闭热键）；模式中闲置 N 分钟就锁。"""
-
+class Schedule(core.Schedule):
     def __init__(self, at, idle_minutes, state_path):
-        self.at = at
-        self.idle_secs = idle_minutes * 60
-        self.state_path = state_path
-        self.state = self._load()
-        self.was_locked = False
-        self.resume = self.armed  # 启动时已在模式中（重启 / 重新登录）：没锁就马上锁，不看闲置
-
-    def _load(self):
-        try:
-            with open(self.state_path, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return {}
-
-    def _save(self):
-        try:
-            with open(self.state_path, "w", encoding="utf-8") as f:
-                json.dump(self.state, f)
-        except OSError as e:
-            log("警告：状态文件写不进去：%s" % e)
-
-    @property
-    def armed(self):
-        return bool(self.state.get("armed"))
-
-    def describe(self):
-        return "每天 %02d:%02d 自动上锁，模式中闲置 %g 分钟再锁" % (self.at[0], self.at[1], self.idle_secs / 60)
-
-    def disarm(self):
-        if not self.armed:
-            log("现在不在自动上锁模式，无需关闭")
-            return
-        self.state["armed"] = False
-        self._save()
-        log("已手动关闭自动上锁模式（下次 %02d:%02d 重新开始）" % self.at)
-        beep()
-
-    def tick(self, lock):
-        now = datetime.datetime.now()
-        today = now.date().isoformat()
-        start = now.replace(hour=self.at[0], minute=self.at[1], second=0, microsecond=0)
-        locked = is_locked()
-        if self.was_locked and not locked:
-            activity.touch()  # 其它途径解锁的，也从解锁时开始算闲置
-        self.was_locked = locked
-        resume, self.resume = self.resume, False
-
-        if now >= start and self.state.get("last_arm_date") != today:
-            self.state.update(armed=True, last_arm_date=today)
-            self._save()
-            log("到 %02d:%02d，进入自动上锁模式" % self.at)
-            if not locked:
-                lock("定时到点自动上锁")
-            return
-        if self.armed and not locked and activity.idle_seconds() >= self.idle_secs:
-            lock("自动上锁模式中闲置 %g 分钟，自动上锁" % (self.idle_secs / 60))
-        elif self.armed and not locked and resume:
-            lock("启动时仍在自动上锁模式，马上上锁")
+        super().__init__(at, idle_minutes, state_path, lambda: is_locked(), activity, beep, log)
 
 
 # ---------------- 主程序 ----------------

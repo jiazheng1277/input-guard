@@ -16,21 +16,17 @@ Windows 本身不锁屏，所以截屏 + 自动点击的脚本、远程控制照
 import argparse
 import ctypes
 import getpass
-import hashlib
 import json
 import os
 import sys
 import time
 from ctypes import wintypes
 
+from core import CONFIG_PATH, Recorder, log, password_ok, save_password
 from lang import t
 
 if os.name != "nt":
     sys.exit("这个脚本只能在 Windows 上运行。")
-
-CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".input_guard.json")
-LOG_PATH = os.path.join(os.path.expanduser("~"), "input_guard_log.txt")
-TOUCH_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_touches.json")  # 左下角面板读这个
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -93,35 +89,16 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 
-def log(msg):
-    line = "%s  %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
-    try:
-        print(line, flush=True)
-    except Exception:  # pythonw 下没有 stdout
-        pass
-    try:
-        with open(LOG_PATH, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except OSError:
-        pass
-
-
-def hash_pw(pw, salt):
-    return hashlib.sha256((salt + pw).encode("utf-8")).hexdigest()
-
-
 def set_password():
     print(t("密码只能用小写字母 a-z 和数字 0-9，至少 6 位。解锁时是盲打，没有输入框。\n输入时屏幕上不会显示。\n",
             "Password: a-z and 0-9 only, at least 6 characters. You type it blind to unlock (no input box).\n"
             "Nothing is shown while you type.\n"))
     pw = getpass.getpass(t("新密码：", "New password: ")).strip().lower()
-    if len(pw) < 6 or not all(c.isascii() and c.isalnum() for c in pw):
+    if not password_ok(pw):
         sys.exit(t("密码不符合要求，没有保存。", "Password not accepted, nothing saved."))
     if getpass.getpass(t("再输一次：", "Type it again: ")).strip().lower() != pw:
         sys.exit(t("两次不一致，没有保存。", "Passwords do not match, nothing saved."))
-    salt = os.urandom(8).hex()
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump({"salt": salt, "hash": hash_pw(pw, salt), "length": len(pw)}, f)
+    save_password(pw)
     print(t("已保存到 %s（只存哈希，不存明文）。", "Saved to %s (hash only, never the password).") % CONFIG_PATH)
 
 
@@ -135,64 +112,24 @@ def vk_to_char(vk):
     return None
 
 
-def unfinished_touches():
-    """上次锁着时被强制重启、没有解锁：那次的记录接着算，不能让重启把痕迹清掉。"""
-    try:
-        with open(TOUCH_PATH, encoding="utf-8") as f:
-            raw = json.load(f)
-        if raw.get("open"):
-            return list(raw["keyboard"]), list(raw["mouse"])
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        pass
-    return [], []
-
-
 class Guard:
     def __init__(self, cfg):
-        self.cfg = cfg
-        self.buf = ""
-        # 本次上锁期间实体按键 / 鼠标点击的时间（只记时间，不记是哪个键）
-        self.keys, self.clicks = unfinished_touches()
-        self.held = set()      # 正按着的键：按住不放只算一次
-        self.buf_starts = []   # buf 里每个字符对应 keys 的下标，解锁时用来扣掉密码
-        self.unlocked = False
+        self.rec = Recorder(cfg)   # 记录和认密码
         self.kb_hook = None
         self.ms_hook = None
         # 回调必须留着引用，否则会被垃圾回收导致崩溃
         self._kb_proc = HOOKPROC(self._on_key)
         self._ms_proc = HOOKPROC(self._on_mouse)
 
-    def save_touches(self):
-        # 每次上锁覆盖上一次的记录；open 表示还没解锁
-        data = {"keyboard": self.keys, "mouse": self.clicks, "open": not self.unlocked}
-        try:
-            tmp = TOUCH_PATH + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f)
-            os.replace(tmp, TOUCH_PATH)
-        except OSError as e:
-            log("警告：触碰记录写不进去：%s" % e)
-
     def _on_key(self, n_code, w_param, l_param):
         try:
-            if n_code == HC_ACTION and not self.unlocked:
+            if n_code == HC_ACTION and not self.rec.unlocked:
                 info = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if not (info.flags & LLKHF_INJECTED):
                     if w_param not in (WM_KEYDOWN, WM_SYSKEYDOWN):
-                        self.held.discard(info.vkCode)
-                    else:
-                        if info.vkCode not in self.held:
-                            self.held.add(info.vkCode)
-                            self.keys.append(time.time())
-                        ch = vk_to_char(info.vkCode)
-                        if ch:
-                            n = self.cfg["length"]
-                            self.buf = (self.buf + ch)[-n:]
-                            self.buf_starts = (self.buf_starts + [max(len(self.keys) - 1, 0)])[-n:]
-                            if len(self.buf) == n and hash_pw(self.buf, self.cfg["salt"]) == self.cfg["hash"]:
-                                self.unlocked = True
-                                del self.keys[self.buf_starts[0]:]  # 解锁密码不算「有人碰」
-                                user32.PostQuitMessage(0)
+                        self.rec.key_up(info.vkCode)
+                    elif self.rec.key_down(info.vkCode, vk_to_char(info.vkCode)):
+                        user32.PostQuitMessage(0)
                     return 1  # 吞掉实体按键
         except Exception:
             pass
@@ -200,11 +137,11 @@ class Guard:
 
     def _on_mouse(self, n_code, w_param, l_param):
         try:
-            if n_code == HC_ACTION and not self.unlocked:
+            if n_code == HC_ACTION and not self.rec.unlocked:
                 info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 if not (info.flags & LLMHF_INJECTED):
                     if w_param in MOUSE_DOWN:  # 只计点击，不计移动和滚轮
-                        self.clicks.append(time.time())
+                        self.rec.click()
                     return 1  # 吞掉实体鼠标事件（含移动）
         except Exception:
             pass
@@ -245,25 +182,19 @@ class Guard:
                     reason = "试锁时间到，自动解开"
                     break
                 if msg.wParam == rehook_id:
-                    self.save_touches()  # 定期存一次，锁着时被强制重启也不丢
+                    self.rec.save()  # 定期存一次，锁着时被强制重启也不丢
                     self.remove()
                     if not self.install():
                         log("警告：重挂钩子失败，保护已失效。")
                         reason = "钩子失效"
                         break
-        self.unlocked = True
+        self.rec.unlocked = True
         self.remove()
         kernel32.SetThreadExecutionState(ES_CONTINUOUS)
         if locked_mark:
             kernel32.CloseHandle(locked_mark)
-        self.save_touches()
-        touched = self.keys + self.clicks
-        if touched:
-            first, last = (time.strftime("%H:%M:%S", time.localtime(t)) for t in (min(touched), max(touched)))
-            log("已解锁（%s）。期间有人碰过：键盘 %d 次，鼠标 %d 次，第一次 %s，最后一次 %s。"
-                % (reason, len(self.keys), len(self.clicks), first, last))
-        else:
-            log("已解锁（%s）。期间没有人碰过键盘鼠标。" % reason)
+        self.rec.save()
+        log(self.rec.summary(reason))
         try:
             import winsound
             winsound.MessageBeep()

@@ -162,6 +162,7 @@ class Timer:
 KEY_DOWN, KEY_UP, FLAGS = 10, 11, 12
 MOUSE_DOWN = (1, 3, 25)
 MOVES = (5, 6, 7, 27)
+POINTER = (1, 2, 3, 4, 5, 6, 7, 25, 26, 27)   # 会改变光标位置的事件
 # 鼠标、键盘、多媒体键、滚轮、数位板、触控板手势
 INPUT_TYPES = (1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 18, 19, 20, 22, 23, 24, 25, 26, 27, 29, 30, 31, 32, 34)
 TAP_OFF = (0xFFFFFFFE, 0xFFFFFFFF)   # 系统嫌慢或出于保护，把拦截停掉了
@@ -274,6 +275,10 @@ def key_code_of(char):
         if n.value == 1 and chr(buf[0]).lower() == char:
             return code
     return US_KEYS[char]
+
+
+def event_position(ev):
+    return _event_pos(ev)
 
 
 def cursor_at():

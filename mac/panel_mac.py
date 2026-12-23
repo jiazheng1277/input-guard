@@ -173,7 +173,7 @@ class Panel:
                 send(root, "setMaterial:", 6, ret=None)        # 弹出面板用的毛玻璃
                 send(root, "setBlendingMode:", 0, ret=None)
                 send(root, "setState:", 1, ret=None)
-                send(root, "setMaskImage:", rounded_mask(RADIUS[name]), ret=None)   # 影子也跟着圆角走
+                send(root, "setMaskImage:", rounded_mask(14.0), ret=None)   # 影子也跟着圆角走
                 send(root, "addSubview:", view, ret=None)
         self.view = view
         send(self.win, "setContentView:", root, ret=None)

@@ -6,22 +6,20 @@ L=gui/$(id -u)/com.inputguard.agent
 defaults write -g AppleLanguages -array en
 ./install.sh --hotkey ctrl+foo; [ $? = 1 ] || fail "bad hotkey accepted"
 # 密码窗口：用测试密码，冒充用户打字
+mkdir -p shots
 /usr/bin/python3 - <<'PY' &
-import sys, time; sys.path[:0] = [".", "mac"]; import macos as mac
-import subprocess
-while subprocess.call(["pgrep", "-q", "osascript"]): time.sleep(.2)
-time.sleep(3)
-shot = lambda n: subprocess.call(["screencapture", "-x", "shots/password-%s.png" % n])
-n = 0
-for word in ("abc", "abc123", "abc123"):
-    for c in word: 
+import subprocess, sys, time; sys.path[:0] = [".", "mac"]; import macos as mac
+for n, word in enumerate(("abc", "abc123", "abc123")):
+    while not mac.secure_input(): time.sleep(.1)     # 密码框准备好了才打
+    time.sleep(.5)
+    subprocess.call(["screencapture", "-x", "shots/password-%d.png" % n])
+    for c in word:
         for d in (True, False): mac.post_event(0, mac.key_event(None, mac.US_KEYS[c], d)); time.sleep(.02)
     for d in (True, False): mac.post_event(0, mac.key_event(None, 36, d))
-    time.sleep(1.5); n += 1; shot(n)
+    while mac.secure_input(): time.sleep(.05)
 PY
-mkdir -p shots; (until pgrep -q osascript; do sleep .2; done; sleep 2; screencapture -x shots/password.png) &
 ./install.sh --hotkey ctrl+alt+l --wait 3 & pid=$!
-(sleep 40; kill $pid 2>/dev/null) &
+(sleep 60; kill $pid 2>/dev/null) &
 wait $pid; code=$?; echo "install exit $code (2 = waiting for permission)"
 [ -f ~/.input_guard.json ] || fail "password window"
 grep -q abc123 ~/.input_guard.json && fail "plain password saved"

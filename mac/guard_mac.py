@@ -109,7 +109,7 @@ class Guard:
         self.tap = mac.Tap(self._on, block=True)
         self.paused = False          # Mac 自己的锁屏画面
         self.anchor = None           # 光标该停在哪
-        self.moved_at = 0.0
+        self.moved_at = -9.0
         self.secure_since = None
         self.awake = self.timer = None
 
@@ -117,6 +117,8 @@ class Guard:
         if self.rec.unlocked or self.paused:
             return False
         if not mac.physical(ev):
+            if kind in mac.POINTER:
+                self.anchor = mac.event_position(ev)   # 自动化移动了光标，跟着它
             return False
         rec = self.rec
         if kind == mac.KEY_DOWN:
@@ -159,7 +161,9 @@ class Guard:
         now = time.monotonic()
         if self.rec.unlocked:
             return self.finish("密码解锁")
-        if now - self.moved_at > .25:
+        if now - self.moved_at < 1:
+            self._hold_cursor()             # 系统移动光标可能比通知我们晚一点
+        else:
             self.anchor = mac.cursor_at()   # 没人在动鼠标：现在的位置就是自动化放的位置
         if now - self.checked < 1:
             return

@@ -36,8 +36,8 @@ ICONS = {"keyboard": "\uE765", "mouse": "\uE962", "tips": "\uEA80"}
 F_ICON, F_NUM, F_ZH, F_EN = (("Segoe Fluent Icons", "Segoe MDL2 Assets"), ("Segoe UI Semibold", "Segoe UI"),
                              ("Microsoft YaHei UI", "Microsoft YaHei"), ("Segoe UI",))
 # 只用黑白灰：strong 重点，soft 平时，faint 分隔线
-DARK = {"card": 0xF71C1C1E, "rim": 0x24FFFFFF, "strong": 0xFFF5F5F7, "soft": 0xFF98989F, "faint": 0x1AFFFFFF, "shadow": 4}
-LIGHT = {"card": 0xFAFFFFFF, "rim": 0x12000000, "strong": 0xFF1D1D1F, "soft": 0xFF74747A, "faint": 0x14000000, "shadow": 2}
+DARK = {"card": 0xFF1C1C1E, "rim": 0x24FFFFFF, "strong": 0xFFF5F5F7, "soft": 0xFF98989F, "faint": 0x1AFFFFFF, "shadow": 4}
+LIGHT = {"card": 0xFFFFFFFF, "rim": 0x12000000, "strong": 0xFF1D1D1F, "soft": 0xFF74747A, "faint": 0x14000000, "shadow": 2}
 
 
 # ---------------- 数据 ----------------
@@ -359,7 +359,7 @@ class Panel:
             d = (m - 4 * s) * (1 - i / 18) ** 2
             cv.round_rect(m - d, m - d + 3 * s, w + 2 * d, h + 2 * d, r + d, th["shadow"] << 24)
         cv.round_rect(m - 1, m - 1, w + 2, h + 2, r + 1, th["rim"])   # 极细的边，在同色背景上也分得清
-        cv.round_rect(m, m, w, h, r, th["card"] | 0xFF000000 if self.alpha < 1 else th["card"])
+        cv.round_rect(m, m, w, h, r, th["card"])
         line = max(1, int(s + .25))
         cv.clip(m, m, w, h, r)
         bottom = m + h

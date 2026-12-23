@@ -35,8 +35,8 @@ while letting injected input through, until the user blind-types their password.
 - To check it is running: `Get-ScheduledTask 'InputGuard*'` (Hotkey task should be `Running`),
   and the last line of `~/input_guard_log.txt` should say `热键守护已启动`.
 - After install, tell the user: move the mouse to the bottom-left corner of the screen to see how many
-  times the keyboard / mouse was touched while locked (last 24 h); click a row for the times. Nothing
-  shows if nobody touched it. No setup needed.
+  times the keyboard / mouse was touched while locked (last 24 h); click a row for the times. The 💡
+  there lists what each hotkey does. No setup needed.
 - Lock failures land in `~/input_guard_err.txt`.
 
 ## Other commands

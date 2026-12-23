@@ -60,8 +60,10 @@ Hotkeys: any of `ctrl` / `alt` / `shift` / `win` plus one key (`a-z`, `0-9`, `f1
 ### See if anyone touched it
 
 After unlocking, move the mouse to the **very bottom-left corner** of the screen. The counts appear as
-「键盘 Keyboard ×N / 鼠标 Mouse ×N」. Click a row to see the times; move away and it disappears. Nothing
-shows if nobody touched it in the last 24 hours, or while locked. No setup needed.
+「键盘 Keyboard ×N / 鼠标 Mouse ×N」. Click a row to see the times; move away and it disappears. No
+counts show if nobody touched it in the last 24 hours, and the panel never shows while locked. No setup needed.
+
+Click the 💡 at the bottom for what each hotkey does, using the hotkeys you configured.
 
 Only counts and times are recorded, **never which keys**. The mouse counts clicks, not movement. The
 password that unlocks is not counted.

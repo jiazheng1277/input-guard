@@ -158,6 +158,23 @@ def parse_hotkey(text):
     return mods, vk
 
 
+def pretty(hotkey):
+    """'ctrl+alt+l' -> 'Ctrl+Alt+L'，给面板显示用。"""
+    return "+".join(p.strip().capitalize() for p in hotkey.split("+") if p.strip())
+
+
+def build_tips(lock_key, disarm_key, quit_key, at):
+    """左下角面板的快捷键说明；没启用的传 None，不会列出来。"""
+    tips = [(pretty(lock_key), "马上锁上  Lock now"),
+            ("密码 Password", "锁着时直接打，解锁  Type it blind to unlock")]
+    if disarm_key:
+        tips.append((pretty(disarm_key), "关掉自动上锁，到下次 %02d:%02d\nAuto-lock off until next %02d:%02d" % (at + at)))
+    if quit_key:
+        tips.append((pretty(quit_key), "退出程序，下次登录恢复\nQuit until next sign-in"))
+    tips.append(("Ctrl+Alt+Del", "锁着也能按，可登出或重启\nWorks while locked: sign out or restart"))
+    return tips
+
+
 def parse_time(text):
     """'21:30' -> (21, 30)；'none' -> None。"""
     if text.lower() == "none":
@@ -424,8 +441,10 @@ def main():
         return 1
     if quit_key and not user32.RegisterHotKey(None, QUIT_ID, quit_key[0] | MOD_NOREPEAT, quit_key[1]):
         log("热键 %s 注册失败，错误码 %d" % (args.quit_hotkey, ctypes.get_last_error()))
+        quit_key = None
     if disarm_key and not user32.RegisterHotKey(None, DISARM_ID, disarm_key[0] | MOD_NOREPEAT, disarm_key[1]):
         log("热键 %s 注册失败，错误码 %d" % (args.disarm_hotkey, ctypes.get_last_error()))
+        disarm_key = None
 
     def lock(why):
         launch_guard(guard, why, args.dry_run)
@@ -446,7 +465,8 @@ def main():
         "（dry-run 模式）" if args.dry_run else ""))
     try:
         import touch_panel
-        touch_panel.start(is_locked, log)
+        tips = build_tips(args.hotkey, disarm_key and args.disarm_hotkey, quit_key and args.quit_hotkey, at)
+        touch_panel.start(is_locked, tips, log)
     except Exception as e:  # 面板坏了不能影响上锁
         log("警告：左下角面板启动失败（不影响上锁）：%s" % e)
     if schedule:

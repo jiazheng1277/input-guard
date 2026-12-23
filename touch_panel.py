@@ -2,8 +2,8 @@
 """
 touch_panel.py — 左下角隐藏小面板：上锁期间有没有人碰过键盘 / 鼠标。
 
-平时完全不显示。鼠标移到屏幕最左下角，且最近 24 小时有记录，才会出现键盘 / 鼠标各多少次（中英文一起显示）；
-点其中一行才显示时间，鼠标移开就消失。由 hotkey_guard.py 在后台线程里启动，不用单独运行。
+平时完全不显示。鼠标移到屏幕最左下角才出现：最近 24 小时有记录时显示键盘 / 鼠标各多少次，
+点其中一行才显示时间；底下的 💡 点开是快捷键说明。鼠标移开就消失。中英文一起显示。由 hotkey_guard.py 在后台线程里启动，不用单独运行。
 记录由 input_guard.py 写入，只有次数和时间，不记录按了什么键。
 """
 import ctypes
@@ -21,6 +21,7 @@ MAX_ROWS = 8         # 时间最多列几行，保持小巧
 NAMES = (("keyboard", "键盘 Keyboard"), ("mouse", "鼠标 Mouse"))
 BG, FG, DIM, HOVER = "#202124", "#f1f3f4", "#9aa0a6", "#35363a"
 FONT = ("Microsoft YaHei UI", 10)
+TIPS_ICON, ICON_FONT = "💡", ("Segoe UI Emoji", 11)
 
 
 def load(path=TOUCH_PATH, now=None):
@@ -80,10 +81,11 @@ def in_corner(p, mon):
 
 
 class Panel:
-    def __init__(self, is_locked, path=TOUCH_PATH):
+    def __init__(self, is_locked, tips=(), path=TOUCH_PATH):
         import tkinter
         self.tk = tkinter
         self.is_locked = is_locked
+        self.tips = tips        # [(按键, 说明), ...]
         self.path = path
         self.opened = None      # 展开了哪一行
         self.mon = self.work = None
@@ -104,6 +106,22 @@ class Panel:
         self.opened = None if self.opened == key else key
         self.draw()
 
+    def add_row(self, text, key, font=FONT):
+        row = self.tk.Label(self.root, text=text, bg=BG, fg=FG, font=font, anchor="w",
+                            padx=10, pady=4, cursor="hand2")
+        row.pack(fill="x")
+        row.bind("<Button-1>", lambda e: self.toggle(key))
+        row.bind("<Enter>", lambda e: row.configure(bg=HOVER))
+        row.bind("<Leave>", lambda e: row.configure(bg=BG))
+
+    def add_tips(self):
+        box = self.tk.Frame(self.root, bg=BG, padx=10, pady=4)
+        box.pack(fill="x")
+        for i, (keys, what) in enumerate(self.tips):
+            self.tk.Label(box, text=keys, bg=BG, fg=FG, font=FONT, anchor="nw").grid(row=i, column=0, sticky="nw")
+            self.tk.Label(box, text=what, bg=BG, fg=DIM, font=FONT, justify="left",
+                          padx=12).grid(row=i, column=1, sticky="w")
+
     def draw(self):
         data = load(self.path)
         for w in self.root.winfo_children():
@@ -111,15 +129,14 @@ class Panel:
         for key, name in NAMES:
             if not data[key]:
                 continue
-            row = self.tk.Label(self.root, text="%s  ×%d" % (name, len(data[key])), bg=BG, fg=FG,
-                                font=FONT, anchor="w", padx=10, pady=4, cursor="hand2")
-            row.pack(fill="x")
-            row.bind("<Button-1>", lambda e, k=key: self.toggle(k))
-            row.bind("<Enter>", lambda e, r=row: r.configure(bg=HOVER))
-            row.bind("<Leave>", lambda e, r=row: r.configure(bg=BG))
+            self.add_row("%s  ×%d" % (name, len(data[key])), key)
             if self.opened == key:
                 self.tk.Label(self.root, text="\n".join(time_rows(data[key])), bg=BG, fg=DIM,
                               font=FONT, justify="left", anchor="w", padx=20).pack(fill="x")
+        if self.tips:  # 图标放最底下，展开时位置不动
+            if self.opened == "tips":
+                self.add_tips()
+            self.add_row(TIPS_ICON, "tips", ICON_FONT)
         if not self.root.winfo_children():
             self.hide()
             return
@@ -156,7 +173,7 @@ class Panel:
         self.root.mainloop()
 
 
-def start(is_locked, log):
+def start(is_locked, tips, log):
     def _run():
         try:
             user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
@@ -164,7 +181,7 @@ def start(is_locked, log):
         except Exception:
             pass
         try:
-            Panel(is_locked).run()
+            Panel(is_locked, tips).run()
         except Exception as e:  # 面板坏了不能影响上锁
             log("警告：左下角面板启动失败（不影响上锁）：%s" % e)
     threading.Thread(target=_run, daemon=True).start()

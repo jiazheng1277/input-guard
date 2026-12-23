@@ -343,6 +343,7 @@ class Schedule:
         self.state_path = state_path
         self.state = self._load()
         self.was_locked = False
+        self.resume = self.armed  # 启动时已在模式中（重启 / 重新登录）：没锁就马上锁，不看闲置
 
     def _load(self):
         try:
@@ -382,6 +383,7 @@ class Schedule:
         if self.was_locked and not locked:
             activity.touch()  # 其它途径解锁的，也从解锁时开始算闲置
         self.was_locked = locked
+        resume, self.resume = self.resume, False
 
         if now >= start and self.state.get("last_arm_date") != today:
             self.state.update(armed=True, last_arm_date=today)
@@ -392,6 +394,8 @@ class Schedule:
             return
         if self.armed and not locked and activity.idle_seconds() >= self.idle_secs:
             lock("自动上锁模式中闲置 %g 分钟，自动上锁" % (self.idle_secs / 60))
+        elif self.armed and not locked and resume:
+            lock("启动时仍在自动上锁模式，马上上锁")
 
 
 # ---------------- 主程序 ----------------
@@ -454,8 +458,6 @@ def main():
     schedule = None
     if at:
         schedule = Schedule(at, args.idle_minutes, args.state_file)
-        if schedule.armed:
-            activity.last -= schedule.idle_secs  # 重启 / 重新登录时仍在模式中：没锁就马上锁
         activity.start()
         user32.SetTimer(None, 0, TICK_MS, None)
 

@@ -81,25 +81,52 @@ def in_corner(p, mon):
 
 
 class Panel:
-    def __init__(self, is_locked, tips=(), path=TOUCH_PATH):
+    """
+    布局原则：按钮（次数、灯泡、语言）固定在底部，内容只在它们上方展开；显示期间宽度只增不减。
+    这样不管点什么，按钮都不会从鼠标下面跑掉，面板也就不会误以为鼠标移开了而消失。
+    """
+
+    def __init__(self, is_locked, tips=(), path=TOUCH_PATH, log=None):
         import tkinter
         self.tk = tkinter
         self.is_locked = is_locked
         self.tips = tips        # [(按键, 中文, 英文), ...]
         self.path = path
-        self.opened = None      # 展开了哪一行
+        self.opened = None      # 展开了哪一项：keyboard / mouse / tips
+        self.shown = False
+        self.rect = (0, 0, 0, 0)  # 面板位置，自己记着，不问 Tk（刚移动完时 Tk 的值可能是旧的）
         self.mon = self.work = None
-        self.root = tkinter.Tk()
-        self.root.withdraw()
-        self.root.overrideredirect(True)
-        self.root.attributes("-topmost", True)
-        self.root.configure(bg=BG, padx=4, pady=4)
+        self.root = root = tkinter.Tk()
+        root.withdraw()
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.configure(bg=BG, padx=4, pady=4)
+        if log:
+            root.report_callback_exception = lambda typ, e, tb: log("警告：左下角面板出错（不影响上锁）：%r" % e)
 
-    def visible(self):
-        return self.root.state() != "withdrawn"
+        self.detail = tkinter.Frame(root, bg=BG, padx=10, pady=4)
+        self.buttons = {}
+        for key, _, _ in NAMES:
+            self.buttons[key] = self.button(root, lambda k=key: self.toggle(k))
+        self.bar = tkinter.Frame(root, bg=BG)
+        self.buttons["tips"] = self.button(self.bar, lambda: self.toggle("tips"), ICON_FONT)
+        self.buttons["tips"].configure(text=TIPS_ICON)
+        self.buttons["tips"].pack(side="left")
+        self.buttons["lang"] = self.button(self.bar, self.switch_lang, fg=DIM)
+        self.buttons["lang"].pack(side="left")
+        self.bar.pack(side="bottom", fill="x")
+
+    def button(self, parent, action, font=FONT, fg=FG):
+        b = self.tk.Label(parent, bg=BG, fg=fg, activebackground=HOVER, activeforeground=fg, font=font,
+                          anchor="w", padx=10, pady=4, cursor="hand2")
+        b.bind("<Button-1>", lambda e: action())
+        b.bind("<Enter>", lambda e: b.configure(state="active"))
+        b.bind("<Leave>", lambda e: b.configure(state="normal"))
+        return b
 
     def hide(self):
         self.root.withdraw()
+        self.shown = False
         self.opened = None
 
     def toggle(self, key):
@@ -110,60 +137,56 @@ class Panel:
         set_lang("en" if get_lang() == "zh" else "zh")
         self.draw()
 
-    def button(self, parent, text, action, font=FONT, fg=FG):
-        b = self.tk.Label(parent, text=text, bg=BG, fg=fg, font=font, anchor="w", padx=10, pady=4, cursor="hand2")
-        b.bind("<Button-1>", lambda e: action())
-        b.bind("<Enter>", lambda e: b.configure(bg=HOVER))
-        b.bind("<Leave>", lambda e: b.configure(bg=BG))
-        return b
-
-    def add_footer(self):
-        bar = self.tk.Frame(self.root, bg=BG)
-        bar.pack(fill="x")
-        self.button(bar, TIPS_ICON, lambda: self.toggle("tips"), ICON_FONT).pack(side="left")
-        self.button(bar, t("EN", "中文"), self.switch_lang, fg=DIM).pack(side="left")  # 靠左：换语言后面板变窄也还在鼠标下
-
-    def add_tips(self):
-        box = self.tk.Frame(self.root, bg=BG, padx=10, pady=4)
-        box.pack(fill="x")
-        for i, (keys, zh, en) in enumerate(self.tips):
-            self.tk.Label(box, text=keys, bg=BG, fg=FG, font=FONT, anchor="nw").grid(row=i, column=0, sticky="nw")
-            self.tk.Label(box, text=t(zh, en), bg=BG, fg=DIM, font=FONT, justify="left",
-                          padx=12).grid(row=i, column=1, sticky="w")
+    def fill_detail(self, data):
+        for w in self.detail.winfo_children():
+            w.destroy()
+        if self.opened == "tips":
+            for i, (keys, zh, en) in enumerate(self.tips):
+                self.tk.Label(self.detail, text=keys, bg=BG, fg=FG, font=FONT).grid(row=i, column=0, sticky="w")
+                self.tk.Label(self.detail, text=t(zh, en), bg=BG, fg=DIM, font=FONT,
+                              padx=12).grid(row=i, column=1, sticky="w")
+        elif self.opened:
+            self.tk.Label(self.detail, text="\n".join(time_rows(data[self.opened])), bg=BG, fg=DIM,
+                          font=FONT, justify="left").grid(sticky="w")
 
     def draw(self):
         data = load(self.path)
-        for w in self.root.winfo_children():
-            w.destroy()
-        for key, zh, en in NAMES:
-            if not data[key]:
-                continue
-            self.button(self.root, "%s  ×%d" % (t(zh, en), len(data[key])),
-                        lambda k=key: self.toggle(k)).pack(fill="x")
-            if self.opened == key:
-                self.tk.Label(self.root, text="\n".join(time_rows(data[key])), bg=BG, fg=DIM,
-                              font=FONT, justify="left", anchor="w", padx=20).pack(fill="x")
-        if self.tips:  # 图标放最底下，展开时位置不动
-            if self.opened == "tips":
-                self.add_tips()
-            self.add_footer()
-        if not self.root.winfo_children():
-            self.hide()
-            return
+        if self.opened in data and not data[self.opened]:
+            self.opened = None
+        self.fill_detail(data)
+        # 从下往上排：灯泡那行、鼠标、键盘、展开的内容
+        for w in (self.detail, self.buttons["keyboard"], self.buttons["mouse"]):
+            w.pack_forget()
+        for key, zh, en in reversed(NAMES):
+            if data[key]:
+                self.buttons[key].configure(text="%s  ×%d" % (t(zh, en), len(data[key])))
+                self.buttons[key].pack(side="bottom", fill="x")
+        if self.opened:
+            self.detail.pack(side="bottom", fill="x")
+        for key in ("keyboard", "mouse", "tips"):  # 正展开的那一项加底色
+            self.buttons[key].configure(bg=HOVER if key == self.opened else BG)
+        self.buttons["lang"].configure(text=t("EN", "中文"))
+
         self.root.update_idletasks()
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
-        self.root.geometry("%dx%d+%d+%d" % (w, h, self.work.left, self.work.bottom - h))
-        self.root.deiconify()
+        if self.shown:
+            w = max(w, self.rect[2])
+        x, y = self.work.left, self.work.bottom - h
+        self.rect = (x, y, w, h)
+        self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
+        if not self.shown:
+            self.shown = True
+            self.root.deiconify()
         self.root.lift()
 
     def inside(self, p):
         """面板本身，加上它到屏幕底边（任务栏）之间的那一段。"""
-        x, y = self.root.winfo_x(), self.root.winfo_y()
-        return x <= p.x <= x + self.root.winfo_width() and y <= p.y <= self.mon.bottom
+        x, y, w, _ = self.rect
+        return x <= p.x < x + w and y <= p.y <= self.mon.bottom
 
     def poll(self):
         p = cursor()
-        if self.visible():
+        if self.shown:
             if self.is_locked() or not self.inside(p):
                 self.hide()
         else:
@@ -191,7 +214,7 @@ def start(is_locked, tips, log):
         except Exception:
             pass
         try:
-            Panel(is_locked, tips).run()
+            Panel(is_locked, tips, log=log).run()
         except Exception as e:  # 面板坏了不能影响上锁
             log("警告：左下角面板启动失败（不影响上锁）：%s" % e)
     threading.Thread(target=_run, daemon=True).start()

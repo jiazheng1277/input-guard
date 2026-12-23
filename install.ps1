@@ -48,7 +48,7 @@ if (-not $isAdmin) {
     try {
         $p = Start-Process powershell -Verb RunAs -ArgumentList $a -Wait -PassThru
     } catch {
-        Write-Host '已取消：需要在 UAC 提示里点「是」。'
+        Write-Host '已取消：需要在 UAC 提示里点「是」。Cancelled: click Yes on the UAC prompt.'
         exit 2
     }
     if (Test-Path $resultFile) { Get-Content $resultFile -Encoding UTF8 }
@@ -77,7 +77,7 @@ try {
 
     if ($Uninstall) {
         Remove-Item $desktopVbs -ErrorAction SilentlyContinue
-        Finish 0 '已卸载：计划任务和桌面图标已删除。密码文件 ~/.input_guard.json 和日志保留。'
+        Finish 0 '已卸载：计划任务和桌面图标已删除。密码文件 ~/.input_guard.json 和日志保留。Uninstalled; password file and logs are kept.'
     }
 
     # ---- 找 Python ----
@@ -88,27 +88,27 @@ try {
     if (-not $py -and (Get-Command python -ErrorAction SilentlyContinue)) {
         $py = (& python -c 'import sys; print(sys.executable)' 2>$null | Select-Object -First 1)
     }
-    if (-not $py -or -not (Test-Path $py)) { Finish 1 '失败：找不到 Python 3。先装 Python（python.org），再重跑。' }
+    if (-not $py -or -not (Test-Path $py)) { Finish 1 '失败：找不到 Python 3。先装 Python（python.org），再重跑。Failed: Python 3 not found. Install it from python.org and run again.' }
     $pyw = Join-Path (Split-Path $py) 'pythonw.exe'
-    if (-not (Test-Path $pyw)) { Finish 1 "失败：找不到 $pyw" }
+    if (-not (Test-Path $pyw)) { Finish 1 "失败：找不到 / Failed, not found: $pyw" }
 
     # ---- 检查热键写法 ----
     $guardPy = Join-Path $here 'hotkey_guard.py'
     foreach ($hk in @($Hotkey, $QuitHotkey, $DisarmHotkey)) {
         if ($hk -eq 'none') { continue }
         $out = & $py $guardPy --check $hk
-        if ($LASTEXITCODE -ne 0) { Finish 1 "失败：热键 '$hk' 无效：$out" }
+        if ($LASTEXITCODE -ne 0) { Finish 1 "失败：热键无效 / Failed, invalid hotkey '$hk': $out" }
     }
     $out = & $py $guardPy --check-time $AutoLockAt
-    if ($LASTEXITCODE -ne 0) { Finish 1 "失败：-AutoLockAt '$AutoLockAt' 无效：$out" }
-    if ($IdleMinutes -le 0) { Finish 1 '失败：-IdleMinutes 必须大于 0' }
+    if ($LASTEXITCODE -ne 0) { Finish 1 "失败：时间无效 / Failed, invalid -AutoLockAt '$AutoLockAt': $out" }
+    if ($IdleMinutes -le 0) { Finish 1 '失败：-IdleMinutes 必须大于 0 / Failed: -IdleMinutes must be greater than 0' }
     $idleText = $IdleMinutes.ToString([Globalization.CultureInfo]::InvariantCulture)
 
     # ---- 密码：弹窗让用户亲手输入 ----
     $cfg = Join-Path $env:USERPROFILE '.input_guard.json'
     if ($SetPassword -or -not (Test-Path $cfg)) {
         Start-Process -FilePath $py -ArgumentList @("`"$(Join-Path $here 'input_guard.py')`"", '--set-password') -Wait
-        if (-not (Test-Path $cfg)) { Finish 1 '失败：密码没有设好（窗口被关掉或两次输入不一致）。重跑安装即可。' }
+        if (-not (Test-Path $cfg)) { Finish 1 '失败：密码没有设好（窗口被关掉或两次输入不一致）。重跑安装即可。Failed: password was not set (window closed or mismatch). Run the installer again.' }
     }
 
     # ---- 计划任务 ----
@@ -147,11 +147,15 @@ try {
                    Where-Object { $_.CommandLine -like '*hotkey_guard.py*' }
     if (-not $running) {
         $tail = Get-Content (Join-Path $env:USERPROFILE 'input_guard_log.txt') -Tail 1 -Encoding UTF8 -ErrorAction SilentlyContinue
-        Finish 1 "失败：热键守护没有起来。日志最后一行：$tail"
+        Finish 1 "失败：热键守护没有起来 / Failed: hotkey daemon did not start. Log: $tail"
     }
-    $sched = if ($AutoLockAt -eq 'none') { '' } else {
-        "每天 $AutoLockAt 自动上锁，模式中闲置 $idleText 分钟再锁，$DisarmHotkey 关闭当天模式；" }
-    Finish 0 "安装完成：$Hotkey 立即上锁，盲打密码解锁；${sched}登录后自动生效。"
+    $sched = $schedEn = ''
+    if ($AutoLockAt -ne 'none') {
+        $sched   = "每天 $AutoLockAt 自动上锁，模式中闲置 $idleText 分钟再锁，$DisarmHotkey 关闭当天模式；"
+        $schedEn = "Auto-lock daily at $AutoLockAt, relock after $idleText idle min, $DisarmHotkey turns it off for the day. "
+    }
+    Finish 0 ("安装完成：$Hotkey 立即上锁，盲打密码解锁；${sched}登录后自动生效。`r`n" +
+             "Installed. Press $Hotkey to lock, type your password blind to unlock. ${schedEn}Starts at every sign-in.")
 } catch {
-    Finish 1 "失败：$($_.Exception.Message)"
+    Finish 1 "失败 / Failed: $($_.Exception.Message)"
 }

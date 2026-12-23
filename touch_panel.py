@@ -2,7 +2,7 @@
 """
 touch_panel.py — 左下角隐藏小面板：上锁期间有没有人碰过键盘 / 鼠标。
 
-平时完全不显示。鼠标移到屏幕最左下角，且最近 24 小时有记录，才会出现「键盘 N 次 / 鼠标 N 次」；
+平时完全不显示。鼠标移到屏幕最左下角，且最近 24 小时有记录，才会出现键盘 / 鼠标各多少次（中英文一起显示）；
 点其中一行才显示时间，鼠标移开就消失。由 hotkey_guard.py 在后台线程里启动，不用单独运行。
 记录由 input_guard.py 写入，只有次数和时间，不记录按了什么键。
 """
@@ -18,7 +18,7 @@ KEEP_SECONDS = 24 * 3600
 CORNER_PX = 4        # 离左下角多近算「到角落」
 POLL_MS = 150
 MAX_ROWS = 8         # 时间最多列几行，保持小巧
-NAMES = (("keyboard", "键盘"), ("mouse", "鼠标"))
+NAMES = (("keyboard", "键盘 Keyboard"), ("mouse", "鼠标 Mouse"))
 BG, FG, DIM, HOVER = "#202124", "#f1f3f4", "#9aa0a6", "#35363a"
 FONT = ("Microsoft YaHei UI", 10)
 
@@ -40,14 +40,14 @@ def time_rows(stamps, now=None):
     rows = []
     for t in sorted(stamps, reverse=True):
         lt = time.localtime(t)
-        label = ("" if time.strftime("%Y%m%d", lt) == today else "昨天 ") + time.strftime("%H:%M", lt)
+        label = ("" if time.strftime("%Y%m%d", lt) == today else "昨天 Yesterday ") + time.strftime("%H:%M", lt)
         if rows and rows[-1][0] == label:
             rows[-1][1] += 1
         else:
             rows.append([label, 1])
     out = ["%s  ×%d" % (label, n) for label, n in rows[:MAX_ROWS]]
     if len(rows) > MAX_ROWS:
-        out.append("更早还有 %d 次" % sum(n for _, n in rows[MAX_ROWS:]))
+        out.append("更早 Earlier  ×%d" % sum(n for _, n in rows[MAX_ROWS:]))
     return out
 
 
@@ -111,7 +111,7 @@ class Panel:
         for key, name in NAMES:
             if not data[key]:
                 continue
-            row = self.tk.Label(self.root, text="%s  %d 次" % (name, len(data[key])), bg=BG, fg=FG,
+            row = self.tk.Label(self.root, text="%s  ×%d" % (name, len(data[key])), bg=BG, fg=FG,
                                 font=FONT, anchor="w", padx=10, pady=4, cursor="hand2")
             row.pack(fill="x")
             row.bind("<Button-1>", lambda e, k=key: self.toggle(k))

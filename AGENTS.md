@@ -43,7 +43,7 @@ while letting injected input through, until the user blind-types their password.
 
 | Goal | Flags |
 | --- | --- |
-| Change hotkey | `-Hotkey "..."` (re-run install; password kept) |
+| Change hotkey | `-Hotkey "..."` (re-run install; password kept, but omitted options reset to default, so repeat `-AutoLockAt` etc.) |
 | Quit-daemon hotkey | `-QuitHotkey "..."` or `-QuitHotkey none` |
 | Scheduled auto-lock | `-AutoLockAt 21:30 -IdleMinutes 15 [-DisarmHotkey "ctrl+alt+u"]`; omit to turn off |
 | Reset password | `-SetPassword` |

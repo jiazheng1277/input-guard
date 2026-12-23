@@ -111,15 +111,17 @@ def hash_pw(pw, salt):
 
 def set_password():
     print("密码只能用小写字母 a-z 和数字 0-9，至少 6 位。解锁时是盲打，没有输入框。")
-    pw = getpass.getpass("新密码：").strip().lower()
+    print("Password: a-z and 0-9 only, at least 6 characters. You will type it blind to unlock (no input box).")
+    print("输入时屏幕上不会显示 / Nothing is shown while you type.\n")
+    pw = getpass.getpass("新密码 New password: ").strip().lower()
     if len(pw) < 6 or not all(c.isascii() and c.isalnum() for c in pw):
-        sys.exit("密码不符合要求，没有保存。")
-    if getpass.getpass("再输一次：").strip().lower() != pw:
-        sys.exit("两次不一致，没有保存。")
+        sys.exit("密码不符合要求，没有保存。Password not accepted, nothing saved.")
+    if getpass.getpass("再输一次 Type it again: ").strip().lower() != pw:
+        sys.exit("两次不一致，没有保存。Passwords do not match, nothing saved.")
     salt = os.urandom(8).hex()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump({"salt": salt, "hash": hash_pw(pw, salt), "length": len(pw)}, f)
-    print("已保存到 %s（只存哈希，不存明文）。" % CONFIG_PATH)
+    print("已保存到 %s（只存哈希，不存明文）。Saved (hash only, never the password)." % CONFIG_PATH)
 
 
 def vk_to_char(vk):

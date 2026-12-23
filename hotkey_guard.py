@@ -135,14 +135,14 @@ def parse_hotkey(text):
     """'ctrl+alt+l' -> (mods, vk)。写法不对抛 ValueError。"""
     parts = [p.strip().lower() for p in text.split("+") if p.strip()]
     if not parts:
-        raise ValueError("热键为空")
+        raise ValueError("热键为空 / empty hotkey")
     mods, vk = 0, None
     for p in parts:
         if p in MODS:
             mods |= MODS[p]
             continue
         if vk is not None:
-            raise ValueError("只能有一个主键：%s" % text)
+            raise ValueError("只能有一个主键 / only one main key allowed: %s" % text)
         if len(p) == 1 and p.isascii() and p.isalnum():
             vk = ord(p.upper())
         elif p[0] == "f" and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
@@ -150,11 +150,11 @@ def parse_hotkey(text):
         elif p in NAMED_KEYS:
             vk = NAMED_KEYS[p]
         else:
-            raise ValueError("不认识的键：%s" % p)
+            raise ValueError("不认识的键 / unknown key: %s" % p)
     if vk is None:
-        raise ValueError("缺少主键：%s" % text)
+        raise ValueError("缺少主键 / missing main key: %s" % text)
     if mods == 0 and not (0x70 <= vk <= 0x87 or vk == 0x13):
-        raise ValueError("普通键必须配修饰键（ctrl/alt/shift/win），否则打字时会误触：%s" % text)
+        raise ValueError("普通键必须配修饰键（ctrl/alt/shift/win），否则打字时会误触 / a normal key needs ctrl/alt/shift/win: %s" % text)
     return mods, vk
 
 
@@ -169,7 +169,7 @@ def parse_time(text):
             return h, m
     except ValueError:
         pass
-    raise ValueError("时间要写成 HH:MM（例如 21:30），或 none 关闭：%s" % text)
+    raise ValueError("时间要写成 HH:MM（例如 21:30），或 none 关闭 / use HH:MM or none: %s" % text)
 
 
 # ---------------- 按键状态 ----------------

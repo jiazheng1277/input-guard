@@ -102,8 +102,13 @@ Option, function keys go up to `f20`, and there is no `pause` or `insert`.
 After unlocking, move the mouse to the **very bottom-left corner** of the screen. A small card fades
 in with a keyboard and a mouse icon, each with a count. Click one to see the times; move away and it fades
 out. It follows the system light / dark theme. Counts are for the
-**most recent lock only** and refresh every time you unlock. No counts show if nobody touched it, and the
-panel never shows while locked. No setup needed.
+**most recent lock only** and refresh every time you unlock. No counts show if nobody touched it or while it is
+still locked. No setup needed.
+
+The first icon is the lock (Windows): **red = locked; an open lock = not locked, click it to lock**. After connecting with AnyDesk, UU Remote,
+RustDesk or similar, move the mouse to the bottom-left corner to check. While locked, the person at the PC cannot move the mouse, so they cannot
+open the panel; when a remote user opens it, it does show on the PC's own screen too, and goes away once the mouse rests for
+4 seconds. Clicking the red lock does not unlock: that takes the password on the physical keyboard.
 
 Click the light bulb for what each hotkey does, using the hotkeys you configured. The palette icon next to it
 switches between two skins, Minimal and Liquid Glass, and is remembered. The 中 / EN button

@@ -47,6 +47,7 @@ NAMED_KEYS = {"pause": 0x13, "space": 0x20, "pageup": 0x21, "pagedown": 0x22, "e
               "home": 0x24, "insert": 0x2D, "delete": 0x2E}
 WM_HOTKEY = 0x0312
 WM_TIMER = 0x0113
+WM_PANEL_LOCK = 0x8001                     # 面板上的锁按钮 -> 主线程
 CREATE_NO_WINDOW = 0x08000000
 KEYEVENTF_KEYUP = 0x0002
 MODIFIER_VKS = (0xA2, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5B, 0x5C)  # 左右 Ctrl / Alt / Shift / Win
@@ -98,6 +99,8 @@ kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 kernel32.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
 kernel32.OpenMutexW.restype = wintypes.HANDLE
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 
 LOCK_ID = 1
 QUIT_ID = 2
@@ -141,9 +144,9 @@ def keys_down():
 
 
 def wait_keys_released(timeout=3.0):
-    """等热键都松开再上锁，否则松开动作被锁吞掉，系统以为 Ctrl 一直按着。"""
+    """等热键和鼠标左键都松开再上锁，否则松开动作被锁吞掉，系统以为一直按着。"""
     end = time.time() + timeout
-    while keys_down() and time.time() < end:
+    while (keys_down() or user32.GetAsyncKeyState(0x01) & 0x8000) and time.time() < end:
         time.sleep(0.02)
 
 
@@ -351,10 +354,12 @@ def main():
         "；%s，%s 关闭当天模式%s" % (schedule.describe(), args.disarm_hotkey,
                                   "（当前在模式中）" if schedule.armed else "") if schedule else "",
         "（dry-run 模式）" if args.dry_run else ""))
+    main_thread = kernel32.GetCurrentThreadId()
     try:
         import touch_panel
         tips = build_tips(args.hotkey, disarm_key and args.disarm_hotkey, quit_key and args.quit_hotkey, at)
-        touch_panel.start(is_locked, tips, log)
+        touch_panel.start(is_locked, tips, log,
+                          lock=lambda: user32.PostThreadMessageW(main_thread, WM_PANEL_LOCK, 0, 0))
     except Exception as e:  # 面板坏了不能影响上锁
         log("警告：左下角面板启动失败（不影响上锁）：%s" % e)
     if schedule:
@@ -370,6 +375,8 @@ def main():
                 break
             elif msg.wParam == DISARM_ID and schedule:
                 schedule.disarm()
+        elif msg.message == WM_PANEL_LOCK:
+            lock("点了面板上的锁按钮")
         elif msg.message == WM_TIMER and schedule:
             schedule.tick(lock)
 

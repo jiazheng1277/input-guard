@@ -3,7 +3,9 @@
 touch_panel.py — 左下角隐藏小面板：最近一次上锁期间有没有人碰过键盘 / 鼠标。
 
 平时完全不显示，鼠标移到屏幕最左下角才淡入，移开就淡出。
+    最左边是锁：红色 = 锁着；开着的锁 = 没锁，点一下就锁。
     键盘 / 鼠标图标 + 次数（没人碰过就不出现），点开是时间；灯泡是快捷键说明；调色板换皮肤；EN / 中 切换语言。
+锁着时实体鼠标动不了，所以只有远程连进来的人叫得出面板；鼠标停几秒它就自己消失。
 皮肤有两套：简约（本文件的 MinimalSkin）和液态玻璃（glass.py）。
 由 hotkey_guard.py 在后台线程里启动，不用单独运行。
 记录由 input_guard.py 写入，只有次数和时间，不记录按了什么键。
@@ -24,14 +26,16 @@ from core import KINDS, TOUCH_PATH, headline, load_touches as load, time_rows
 from lang import get_lang, set_lang, t
 
 SKIN_PATH = os.path.join(os.path.expanduser("~"), ".input_guard_skin")
-CORNER_PX = 4             # 离左下角多近算「到角落」
+CORNER_PX = 10            # 离左下角多近算「到角落」
 IDLE_MS, FRAME_MS = 120, 15
 LEAVE_SECONDS = 0.25      # 鼠标不小心滑出去一下，不马上消失
+LOCKED_SECONDS = 4        # 锁着时鼠标停多久就消失
 
 # 尺寸都是 96 DPI 下的像素，显示时按屏幕缩放
 EDGE, RADIUS, SHADOW = 12, 12, 20
 BAR_H, PAD, CELL, LINE_H, GAP = 44, 8, 10, 26, 36
 ICONS = {"keyboard": "\uE765", "mouse": "\uE962", "tips": "\uEA80", "skin": "\uE790"}
+LOCK_ICONS, RED = {True: "\uE72E", False: "\uE785"}, 0xFFFF453A   # 锁着 / 没锁
 F_ICON, F_ZH = ("Segoe Fluent Icons", "Segoe MDL2 Assets"), ("Microsoft YaHei UI", "Microsoft YaHei")
 # 只用黑白灰：strong 重点，soft 平时，faint 分隔线
 DARK = {"card": 0xFF1C1C1E, "rim": 0x24FFFFFF, "strong": 0xFFF5F5F7, "soft": 0xFF98989F, "faint": 0x1AFFFFFF, "shadow": 4}
@@ -125,7 +129,7 @@ def animations_on():
 class Layout:
     """一个静止画面。y 都从卡片底边往上算，这样卡片长高时按钮不动。"""
 
-    def __init__(self, cv, s, data, opened, tips, skin, can_switch):
+    def __init__(self, cv, s, data, opened, tips, skin, can_switch, locked=False):
         self.opened, self.buttons, self.items, self.right = opened, {}, [], set()   # right：靠右对齐的是哪几项
         zh = get_lang() == "zh"
         self.f_icon = gfx.font(F_ICON, 16 * s)
@@ -138,14 +142,16 @@ class Layout:
         width = lambda txt, f: cv.measure(txt, f)[0]
 
         # 底下一排按钮
-        x = px(PAD)
+        self.locked = locked
+        self.buttons["lock"] = (px(PAD), px(36), LOCK_ICONS[locked], "")   # 永远在最左边，上锁前后不挪位置
+        x = px(PAD) + px(36)
         for kind in KINDS:
             if data[kind]:
                 label = str(len(data[kind]))
                 w = px(CELL) + px(16) + px(7) + width(label, self.f_num) + px(CELL)
                 self.buttons[kind] = (x, w, ICONS[kind], label)
                 x += w
-        if self.buttons:
+        if len(self.buttons) > 1:
             x += px(5)
             self.split = x
             x += px(6)
@@ -231,7 +237,10 @@ class MinimalSkin:
 
 
 class Panel:
-    def __init__(self, is_locked, tips=(), path=TOUCH_PATH, log=None):
+    def __init__(self, is_locked, tips=(), path=TOUCH_PATH, log=None, lock=lambda: None):
+        self.lock = lock
+        self.locked = False
+        self.last_p, self.moved_at = None, 0.0
         self.is_locked, self.tips, self.path = is_locked, tips, path
         self.log = log or (lambda msg: None)
         self.win = gfx.Window(self.click)
@@ -315,11 +324,12 @@ class Panel:
             self.on_screen = False
 
     def relayout(self, first=False):
-        data = load(self.path)
+        data = {k: [] for k in KINDS} if self.locked else load(self.path)   # 次数解锁后才看
         if self.opened in KINDS and not data[self.opened]:
             self.opened = None
         before = self.layout
-        self.layout = Layout(self.scratch, self.s, data, self.opened, self.tips, self.skin, self.glass_ok)
+        self.layout = Layout(self.scratch, self.s, data, self.opened, self.tips, self.skin, self.glass_ok,
+                             self.locked)
         self.dirty = True
         if first:
             self.skin.begin(self)
@@ -346,6 +356,9 @@ class Panel:
             self.relayout()
         elif key == "skin":
             self.switch_skin()
+        elif key == "lock":
+            if not self.locked:   # 红色的点了没反应：解锁只认实体键盘的密码
+                self.lock()
         elif key:
             self.toggle(key)
 
@@ -392,22 +405,28 @@ class Panel:
     # ---- 每一帧 ----
 
     def tick(self):
-        p = cursor()
+        p, locked = cursor(), self.is_locked()
+        moved = self.last_p is not None and (p.x, p.y) != self.last_p
+        self.last_p = p.x, p.y
+        if moved or locked != self.locked:
+            self.moved_at = self.clock()
+        if locked != self.locked:
+            self.locked = locked
+            if self.shown:
+                self.relayout()   # 当场变红 / 变回来
         if self.shown:
-            if self.is_locked():
-                self.vanish(now=True)
+            if locked and self.clock() - self.moved_at >= LOCKED_SECONDS:
+                self.vanish()
             elif self.inside(p):
                 self.left_at = None
             else:
                 self.left_at = self.left_at or self.clock()
                 if self.clock() - self.left_at >= LEAVE_SECONDS:
                     self.vanish()
-        elif not self.is_locked():
+        elif moved or not locked:   # 锁着时鼠标还能动，就是远程在动
             mon, work, scale = monitor_at(p)
             if in_corner(p, mon):
                 self.appear(mon, work, scale)
-        elif self.on_screen:
-            self.vanish(now=True)
         if self.shown or self.on_screen:
             self.animate(p)
 
@@ -453,6 +472,8 @@ class Panel:
         s, ly = self.s, self.layout
         for key, (x, bw, icon, label) in ly.buttons.items():
             color = gfx.mix(th["soft"], th["strong"], self.glow.get(key, 0.0))
+            if key == "lock" and ly.locked:
+                color = RED
             if key == "lang":
                 txt, f = ly.lang_label
                 cv.text(txt, f, m + x + (bw - cv.measure(txt, f)[0]) / 2, mid, color)
@@ -499,11 +520,11 @@ def sharp_on_hidpi():
         pass
 
 
-def start(is_locked, tips, log):
+def start(is_locked, tips, log, lock):
     def _run():
         try:
             sharp_on_hidpi()
-            Panel(is_locked, tips, log=log).run()
+            Panel(is_locked, tips, log=log, lock=lock).run()
         except Exception as e:  # 面板坏了不能影响上锁
             log("警告：左下角面板启动失败（不影响上锁）：%r" % e)
     threading.Thread(target=_run, daemon=True).start()

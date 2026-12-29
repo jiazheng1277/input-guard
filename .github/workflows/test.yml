@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python tests/test_core.py
+      - run: python tests/test_panel.py
       - run: python hotkey_guard.py --check "ctrl+alt+l"
   mac:
     strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel], part: [run, install] } }

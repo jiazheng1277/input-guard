@@ -79,17 +79,23 @@ def shot(name, w=640, h=360):
     subprocess.run(["/usr/sbin/screencapture", "-x", "-R", "0,%d,%d,%d" % (height - h, w, h), os.path.join(SHOTS, name + ".png")])
 
 
-def red_box(name, w=640):
-    """截图里红色从左到右占哪一段（点）。"""
+def red_box(name, panel, w=640):
+    """截图里面板卡片内部，红色从左到右占哪一段（点）。卡片外面是桌面，不看。"""
     png, bmp = os.path.join(SHOTS, name + ".png"), os.path.join(D, name + ".bmp")
     subprocess.run(["/usr/bin/sips", "-s", "format", "bmp", png, "--out", bmp], stdout=subprocess.DEVNULL, check=True)
     b = open(bmp, "rb").read()
     num = lambda i, n: int.from_bytes(b[i:i + n], "little", signed=True)
-    start, width, rows, size = num(10, 4), num(18, 4), abs(num(22, 4)), num(28, 2) // 8
-    stride = (width * size + 3) // 4 * 4
-    xs = [x for y in range(rows) for x in range(200 * width // w)
-          for i in [start + y * stride + x * size] if b[i + 2] > 200 and b[i] < 110 and b[i + 1] < 110]
-    return (min(xs) * w / width, max(xs) * w / width) if xs else None
+    start, width, rows, size = num(10, 4), num(18, 4), num(22, 4), num(28, 2) // 8
+    stride, k = (width * size + 3) // 4 * 4, width / w
+    left, low = panel.spot
+    xs = []
+    for up in range(int((low + 2) * k), int((low + panel.size[1] - 2) * k)):      # 从屏幕底边往上数
+        y = up if rows > 0 else -rows - 1 - up                                    # BMP 通常从下往上存
+        for x in range(int((left + 2) * k), int((left + panel.size[0] - 2) * k)):
+            i = start + y * stride + x * size
+            if b[i + 2] > 200 and b[i] < 110 and b[i + 1] < 110:
+                xs.append(x / k)
+    return (min(xs), max(xs)) if xs else None
 
 
 def lock_steps():
@@ -319,6 +325,12 @@ def panel_steps():
         p.relayout()
         yield .3
         assert list(p.layout.buttons) == ["lock", "tips", "skin", "lang"]
+    if p.skin != "minimal":       # 玻璃会透出桌面的颜色，不透明的卡片才看得准
+        click("skin")
+        yield from settle(lambda: p.skin == "minimal")
+    assert p.skin == "minimal"
+    shot("open-panel")
+    assert red_box("open-panel", p) is None, "没锁时不该有红色"
     del locks[:]
     click("lock")
     yield .5
@@ -327,7 +339,7 @@ def panel_steps():
     yield .5
     assert p.on_screen and p.layout.locked, "上锁后应该当场变红"
     shot("locked-panel")
-    box = red_box("locked-panel")
+    box = red_box("locked-panel", p)
     print("红色的范围:", box)
     x, w = p.layout.buttons["lock"][:2]
     assert box and p.spot[0] + x <= box[0] and box[1] <= p.spot[0] + x + w, "锁图标没画成红色"

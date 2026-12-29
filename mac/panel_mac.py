@@ -18,6 +18,7 @@ from macos import P, Point, Rect, Size, Timer, cls, make_class, nsdict, nsstr, p
 SKIN_PATH = os.path.join(core.HOME, ".input_guard_skin")
 CORNER, EDGE, IDLE, FRAME, LEAVE = 10, 12, .12, 1 / 60, .25
 LOCKED_SECONDS = 4        # 锁着时鼠标停多久就消失
+JUST_MOVED = .3           # 收到移动时光标位置可能还没更新，多看一会儿
 BAR_H, PAD, CELL, ICON_W, LINE_H, GAP, INSET = 44, 8, 10, 20, 26, 36, 18
 ICONS = {"keyboard": "keyboard", "mouse": "computermouse", "tips": "lightbulb", "skin": "paintpalette"}
 LOCK_ICONS, RED = {True: "lock.fill", False: "lock.open"}, ((1.0, .27, .23), 1.0)   # 锁着 / 没锁
@@ -269,9 +270,8 @@ class Panel:
     def _tick(self):
         p, locked, moves = send("NSEvent", "mouseLocation", ret=Point), self.is_locked(), self.remote_moves()
         # 锁着时有人推鼠标，光标会先滑一下才被拉回，所以不看光标动没动，只认程序发来的移动
-        moved, self.moves = moves != self.moves, moves
-        if moved or locked != self.locked:
-            self.moved_at = time.monotonic()
+        if moves != self.moves or locked != self.locked:
+            self.moves, self.moved_at = moves, time.monotonic()
         if locked != self.locked:
             self.locked = locked
             if self.shown:
@@ -288,7 +288,7 @@ class Panel:
                 self.left_at = self.left_at or time.monotonic()
                 if time.monotonic() - self.left_at >= LEAVE:
                     self.vanish()
-        elif moved or not locked:
+        elif not locked or time.monotonic() - self.moved_at < JUST_MOVED:
             full, work = self.screen_under(p)
             if full and p.x <= full.x + CORNER and p.y <= full.y + CORNER:
                 self.appear(full, work)

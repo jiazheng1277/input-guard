@@ -79,6 +79,19 @@ def shot(name, w=640, h=360):
     subprocess.run(["/usr/sbin/screencapture", "-x", "-R", "0,%d,%d,%d" % (height - h, w, h), os.path.join(SHOTS, name + ".png")])
 
 
+def red_box(name, w=640):
+    """截图里红色从左到右占哪一段（点）。"""
+    png, bmp = os.path.join(SHOTS, name + ".png"), os.path.join(D, name + ".bmp")
+    subprocess.run(["/usr/bin/sips", "-s", "format", "bmp", png, "--out", bmp], stdout=subprocess.DEVNULL, check=True)
+    b = open(bmp, "rb").read()
+    num = lambda i, n: int.from_bytes(b[i:i + n], "little", signed=True)
+    start, width, rows, size = num(10, 4), num(18, 4), abs(num(22, 4)), num(28, 2) // 8
+    stride = (width * size + 3) // 4 * 4
+    xs = [x for y in range(rows) for x in range(200 * width // w)
+          for i in [start + y * stride + x * size] if b[i + 2] > 200 and b[i] < 110 and b[i + 1] < 110]
+    return (min(xs) * w / width, max(xs) * w / width) if xs else None
+
+
 def lock_steps():
     real = mac.physical
     mac.physical = lambda ev: mac.event_field(ev, mac.F_TAG) == TAG
@@ -314,13 +327,20 @@ def panel_steps():
     yield .5
     assert p.on_screen and p.layout.locked, "上锁后应该当场变红"
     shot("locked-panel")
+    box = red_box("locked-panel")
+    print("红色的范围:", box)
+    x, w = p.layout.buttons["lock"][:2]
+    assert box and p.spot[0] + x <= box[0] and box[1] <= p.spot[0] + x + w, "锁图标没画成红色"
     click("lock")
     yield .5
     assert locks == [1], "红色的点了不该有反应"
     yield 4.5
     assert not p.on_screen, "锁着时停住应该消失"
+    mouse(5, 1, height - 1)
+    yield .5
+    assert not p.on_screen, "锁着时没有程序动光标，不该出现"
     moves[0] += 1
-    yield .6
+    yield .8
     assert p.on_screen, "锁着时远程移到角落应该出现"
     locked[0] = False
     yield .4

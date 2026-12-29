@@ -68,6 +68,17 @@ def drive(steps):
     mac.send(app, "run")
 
 
+def tap_lock(panel):
+    x, w = panel.layout.buttons["lock"][:2]
+    x, y = panel.spot[0] + x + w / 2, height - (panel.spot[1] + pm.BAR_H / 2)
+    for kind in (5, 1, 2):
+        mouse(kind, x, y)
+
+
+def shot(name, w=640, h=360):
+    subprocess.run(["/usr/sbin/screencapture", "-x", "-R", "0,%d,%d,%d" % (height - h, w, h), os.path.join(SHOTS, name + ".png")])
+
+
 def lock_steps():
     real = mac.physical
     mac.physical = lambda ev: mac.event_field(ev, mac.F_TAG) == TAG
@@ -142,6 +153,24 @@ def lock_steps():
         key(c)
     yield .4
     assert d.guard, "注入的密码不该解锁"
+    mouse(5, 320, 330)
+    yield .7
+    mouse(5, 2, height - 2, human=True)
+    yield 1
+    assert not d.panel.on_screen, "锁着时人推鼠标不该叫出面板"
+    mouse(5, 2, height - 2)
+    yield 1.5
+    assert d.panel.on_screen and d.panel.locked and list(d.panel.layout.buttons) == ["lock", "tips", "skin", "lang"]
+    shot("locked")
+    tap_lock(d.panel)
+    yield .5
+    assert d.guard, "红色的锁点了不该解锁"
+    yield 5
+    assert not d.panel.on_screen, "鼠标停住后应该消失"
+    mouse(5, 6, height - 6, human=True)
+    yield 1
+    assert not d.panel.on_screen, "光标停在角落时，人推鼠标不该叫出面板"
+    print("锁着时的面板: ok")
     n = len(d.guard.rec.keys)
     for c in "abc123":
         key(c, human=True)
@@ -170,8 +199,13 @@ def lock_steps():
     assert not d.guard, "权限被关掉应该马上解开"
     mac.allowed = allowed
     print("权限被关掉时解开: ok")
-    d.lock("测试")
-    yield .4
+    mouse(5, 2, height - 2)
+    yield 1.5
+    assert d.panel.on_screen and not d.panel.locked
+    tap_lock(d.panel)                          # 点面板上的锁
+    yield 1
+    assert d.guard and d.panel.locked, "点锁图标没上锁"
+    print("点图标上锁: ok")
     d.guard.paused = True
     d.guard.checked = time.monotonic() + 9
     del reached[:]
@@ -189,10 +223,6 @@ def lock_steps():
     print(open(core.LOG_PATH, encoding="utf-8").read())
 
 
-def shot(name, w=640, h=360):
-    subprocess.run(["/usr/sbin/screencapture", "-x", "-R", "0,%d,%d,%d" % (height - h, w, h), os.path.join(SHOTS, name + ".png")])
-
-
 def panel_steps():
     now = time.time()
     data = {"keyboard": [now - i * 47 for i in range(17)], "mouse": [now - 86400, now - 5, now - 3]}
@@ -200,8 +230,8 @@ def panel_steps():
     tips = core.build_tips("ctrl+alt+l", "ctrl+alt+u", "ctrl+alt+q", (21, 0),
                            ("⏻", "长按电源键可强制关机", "Hold the power button to force shut down"), g.symbols)
     lang.set_lang("en")
-    locked = [False]
-    p = pm.Panel(lambda: locked[0], tips)
+    locked, moves, locks = [False], [0], []
+    p = pm.Panel(lambda: locked[0], tips, lock=lambda: locks.append(1), remote_moves=lambda: moves[0])
     errs = []
     pm.log = core.log = lambda m: (errs.append(m), print(m))
     mac.log = pm.log
@@ -275,10 +305,23 @@ def panel_steps():
         open(core.TOUCH_PATH, "w").write(bad)
         p.relayout()
         yield .3
-        assert list(p.layout.buttons) == ["tips", "skin", "lang"]
+        assert list(p.layout.buttons) == ["lock", "tips", "skin", "lang"]
+    del locks[:]
+    click("lock")
+    yield .5
+    assert locks == [1], locks
     locked[0] = True
-    yield .2
-    assert not p.on_screen, "上锁时应该马上消失"
+    yield .5
+    assert p.on_screen and p.layout.locked, "上锁后应该当场变红"
+    shot("locked-panel")
+    click("lock")
+    yield .5
+    assert locks == [1], "红色的点了不该有反应"
+    yield 4.5
+    assert not p.on_screen, "锁着时停住应该消失"
+    moves[0] += 1
+    yield .6
+    assert p.on_screen, "锁着时远程移到角落应该出现"
     locked[0] = False
     yield .4
     mouse(5, 700, 300)

@@ -185,6 +185,7 @@ key_event = sig(AX, "CGEventCreateKeyboardEvent", P, P, C.c_uint16, C.c_bool)
 _set_flags = sig(AX, "CGEventSetFlags", None, P, C.c_uint64)
 post_event = sig(AX, "CGEventPost", None, C.c_uint32, P)
 _key_state = sig(AX, "CGEventSourceKeyState", C.c_bool, C.c_int32, C.c_uint16)
+_button_state = sig(AX, "CGEventSourceButtonState", C.c_bool, C.c_int32, C.c_uint32)
 warp_cursor = sig(AX, "CGWarpMouseCursorPosition", C.c_int32, Point)
 
 
@@ -290,6 +291,10 @@ def cursor_at():
 
 def modifiers_down():
     return [k for k in MODIFIERS if _key_state(0, k)]
+
+
+def buttons_down():
+    return any(_button_state(0, b) for b in range(3))
 
 
 def release_key(code):

@@ -105,9 +105,9 @@ out. It follows the system light / dark theme. Counts are for the
 **most recent lock only** and refresh every time you unlock. No counts show if nobody touched it or while it is
 still locked. No setup needed.
 
-The first icon is the lock (Windows): **red = locked; an open lock = not locked, click it to lock**. After connecting with AnyDesk, UU Remote,
-RustDesk or similar, move the mouse to the bottom-left corner to check. While locked, the person at the PC cannot move the mouse, so they cannot
-open the panel; when a remote user opens it, it does show on the PC's own screen too, and goes away once the mouse rests for
+The first icon is the lock: **red = locked; an open lock = not locked, click it to lock**. After connecting with AnyDesk, UU Remote,
+RustDesk or similar, move the mouse to the bottom-left corner to check. While locked, the person at the computer cannot move the mouse, so they cannot
+open the panel; when a remote user opens it, it does show on the computer's own screen too, and goes away once the mouse rests for
 4 seconds. Clicking the red lock does not unlock: that takes the password on the physical keyboard.
 
 Click the light bulb for what each hotkey does, using the hotkeys you configured. The palette icon next to it

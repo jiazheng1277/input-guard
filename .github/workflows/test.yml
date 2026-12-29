@@ -22,7 +22,7 @@ jobs:
       - run: /usr/bin/python3 tests/test_core.py
       - run: /usr/bin/python3 -u tests/test_mac.py lock
         if: ${{ !cancelled() && matrix.part == 'run' }}
-        timeout-minutes: 1
+        timeout-minutes: 2
       - run: /usr/bin/python3 -u tests/test_mac.py panel
         if: ${{ !cancelled() && matrix.part == 'run' }}
         timeout-minutes: 2

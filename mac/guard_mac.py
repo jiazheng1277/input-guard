@@ -112,6 +112,7 @@ class Guard:
         self.anchor = None           # 光标该停在哪
         self.trail = collections.deque(maxlen=5)   # 最近半秒光标在哪
         self.moved_at = -9.0
+        self.remote_moves = 0        # 程序（例如远程软件）动了几次光标
         self.secure_since = None
         self.awake = self.timer = None
 
@@ -122,6 +123,7 @@ class Guard:
             if kind in mac.POINTER:
                 self.anchor = mac.event_position(ev)   # 自动化移动了光标，跟着它
                 self.trail.clear()
+                self.remote_moves += 1
             return False
         rec = self.rec
         if kind == mac.KEY_DOWN:
@@ -246,8 +248,8 @@ class Daemon:
         deadline = time.monotonic() + 3
 
         def go():
-            # 等热键都松开再锁，否则松开动作被吞掉，系统以为 ⌃ 一直按着
-            if mac.modifiers_down() and time.monotonic() < deadline:
+            # 等热键和鼠标键都松开再锁，否则松开动作被吞掉，系统以为还按着
+            if (mac.modifiers_down() or mac.buttons_down()) and time.monotonic() < deadline:
                 return
             timer.stop()
             self.waiting = False
@@ -321,7 +323,8 @@ class Daemon:
             import panel_mac
             tips = build_tips(a.hotkey, self.disarm_name, self.quit_name, s and s.at,
                               ("⏻", "长按电源键可强制关机", "Hold the power button to force shut down"), symbols)
-            self.panel = panel_mac.Panel(self.is_locked, tips)
+            self.panel = panel_mac.Panel(self.is_locked, tips, lock=lambda: self.lock("点了面板上的锁按钮"),
+                                         remote_moves=lambda: self.guard.remote_moves if self.guard else 0)
         except Exception as e:   # 面板坏了不能影响上锁
             log("警告：左下角面板启动失败（不影响上锁）：%r" % e)
         self.health = mac.Timer(TICK, self._tick)

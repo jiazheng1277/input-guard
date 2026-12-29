@@ -4,6 +4,7 @@ panel_mac.py — Mac 版左下角隐藏小面板，内容和操作跟 Windows �
 
 两套皮肤：液态玻璃用系统自带的（macOS 26 起是 NSGlassEffectView，更早的用系统毛玻璃），不拍屏幕；简约是不透明的小卡片。
 布局原则同 touch_panel.py：底下一排按钮位置固定，内容在上方展开。
+最左边是锁：红色 = 锁着；开着的锁 = 没锁，点一下就锁。锁着时只有远程连进来的人叫得出面板，鼠标停几秒它就自己消失。
 """
 import ctypes as C
 import os
@@ -11,13 +12,15 @@ import time
 
 import core
 from core import KINDS, TOUCH_PATH, headline, load_touches, log, time_rows
-from lang import get_lang, set_lang, t
+from lang import get_lang, set_lang
 from macos import P, Point, Rect, Size, Timer, cls, make_class, nsdict, nsstr, pystr, send
 
 SKIN_PATH = os.path.join(core.HOME, ".input_guard_skin")
-CORNER, EDGE, IDLE, FRAME, LEAVE = 4, 12, .12, 1 / 60, .25
+CORNER, EDGE, IDLE, FRAME, LEAVE = 10, 12, .12, 1 / 60, .25
+LOCKED_SECONDS = 4        # 锁着时鼠标停多久就消失
 BAR_H, PAD, CELL, ICON_W, LINE_H, GAP, INSET = 44, 8, 10, 20, 26, 36, 18
 ICONS = {"keyboard": "keyboard", "mouse": "computermouse", "tips": "lightbulb", "skin": "paintpalette"}
+LOCK_ICONS, RED = {True: "lock.fill", False: "lock.open"}, ((1.0, .27, .23), 1.0)   # 锁着 / 没锁
 RADIUS = {"glass": 22.0, "minimal": 12.0}
 # strong 重点，soft 平时，faint 分隔线；(灰度, 不透明度)
 COLORS = {("minimal", True): {"card": (.11, 1), "strong": (.96, 1), "soft": (.61, 1), "faint": (1, .10)},
@@ -42,8 +45,10 @@ def save_skin(name):
         pass
 
 
-def rgba(gray, alpha):
-    return send("NSColor", "colorWithSRGBRed:green:blue:alpha:", *[float(v) for v in (gray, gray, gray, alpha)])
+def rgba(color, alpha):
+    """color 是一个灰度，或者 (红, 绿, 蓝)。"""
+    rgb = color if isinstance(color, tuple) else (color,) * 3
+    return send("NSColor", "colorWithSRGBRed:green:blue:alpha:", *[float(v) for v in (*rgb, alpha)])
 
 
 def font(size, weight=0.0, digits=False):
@@ -76,17 +81,18 @@ class Fonts:
 class Layout:
     """一个静止画面。y 从卡片底边往上算，这样卡片长高时按钮不动。"""
 
-    def __init__(self, fonts, data, opened, tips):
+    def __init__(self, fonts, data, opened, tips, locked=False):
         zh = get_lang() == "zh"
-        self.buttons, self.items, self.split = {}, [], None
-        x = PAD
+        self.items, self.split, self.locked = [], None, locked
+        self.buttons = {"lock": (PAD, 38, LOCK_ICONS[locked], "")}   # 永远在最左边，上锁前后不挪位置
+        x = PAD + 38
         for kind in KINDS:
             if data[kind]:
                 label = str(len(data[kind]))
                 w = CELL + ICON_W + 6 + measure(label, fonts.count).w + CELL
                 self.buttons[kind] = (x, w, ICONS[kind], label)
                 x += w
-        if self.buttons:
+        if len(self.buttons) > 1:
             self.split = x + 5
             x += 11
         for key, w in (("tips", 38), ("skin", 38), ("lang", 40)):
@@ -113,7 +119,9 @@ class Layout:
 class Panel:
     _view_class = None
 
-    def __init__(self, is_locked, tips=(), path=None):
+    def __init__(self, is_locked, tips=(), path=None, lock=lambda: None, remote_moves=lambda: 0):
+        self.lock, self.remote_moves = lock, remote_moves   # remote_moves：锁着时程序动过几次光标
+        self.locked, self.moves, self.moved_at = False, 0, 0.0
         self.is_locked, self.tips, self.path = is_locked, tips, path or TOUCH_PATH
         self.fonts = Fonts()
         self.opened, self.shown, self.on_screen, self.left_at = None, False, False, None
@@ -204,10 +212,10 @@ class Panel:
             send(self.win, "orderOut:", None, ret=None)
 
     def relayout(self, first=False):
-        data = load_touches(self.path)
+        data = {k: [] for k in KINDS} if self.locked else load_touches(self.path)   # 次数解锁后才看
         if self.opened in KINDS and not data[self.opened]:
             self.opened = None
-        self.layout = Layout(self.fonts, data, self.opened, self.tips)
+        self.layout = Layout(self.fonts, data, self.opened, self.tips, self.locked)
         if first or not self.motion:
             self.size, self.grow, self.reveal = (self.layout.w, self.layout.h), None, 1.0
         else:
@@ -220,6 +228,10 @@ class Panel:
         elif key == "skin":
             save_skin("minimal" if self.skin == "glass" else "glass")
             self.wear(saved_skin())
+        elif key == "lock":
+            if not self.locked:   # 红色的点了没反应：解锁只认实体键盘的密码
+                self.lock()
+            return
         elif key:
             self.opened = None if self.opened == key else key
         if key:
@@ -255,23 +267,28 @@ class Panel:
             self.timer = Timer(want, self.tick)
 
     def _tick(self):
-        p = send("NSEvent", "mouseLocation", ret=Point)
+        p, locked, moves = send("NSEvent", "mouseLocation", ret=Point), self.is_locked(), self.remote_moves()
+        # 锁着时有人推鼠标，光标会先滑一下才被拉回，所以不看光标动没动，只认程序发来的移动
+        moved, self.moves = moves != self.moves, moves
+        if moved or locked != self.locked:
+            self.moved_at = time.monotonic()
+        if locked != self.locked:
+            self.locked = locked
+            if self.shown:
+                self.relayout()   # 当场变红 / 变回来
         if self.shown:
             slack = 6
             x, y = self.spot
             inside = self.full.x <= p.x <= x + self.size[0] + slack and self.full.y <= p.y <= y + self.size[1] + slack
-            if self.is_locked():
-                self.vanish(now=True)
+            if locked and time.monotonic() - self.moved_at >= LOCKED_SECONDS:
+                self.vanish()
             elif inside:
                 self.left_at = None
             else:
                 self.left_at = self.left_at or time.monotonic()
                 if time.monotonic() - self.left_at >= LEAVE:
                     self.vanish()
-        elif self.is_locked():
-            if self.on_screen:
-                self.vanish(now=True)
-        else:
+        elif moved or not locked:
             full, work = self.screen_under(p)
             if full and p.x <= full.x + CORNER and p.y <= full.y + CORNER:
                 self.appear(full, work)
@@ -336,7 +353,7 @@ class Panel:
         send(line, "drawAtPoint:", Point(x, y - send(line, "size", ret=Size).h / 2), ret=None)
 
     def icon(self, name, x, y, tone):
-        g, a = round(tone[0], 2), round(tone[1], 2)
+        g, a = tone if tone == RED else (round(tone[0], 2), round(tone[1], 2))
         img = self.icon_cache.get((name, g, a))
         if img is None:
             conf = send("NSImageSymbolConfiguration", "configurationWithPointSize:weight:", 15.0, 0.0)
@@ -369,6 +386,8 @@ class Panel:
         for key, (x, bw, icon, label) in ly.buttons.items():
             k = self.glow.get(key, 0.0)
             tone = tuple(a + (b - a) * k for a, b in zip(th["soft"], th["strong"]))
+            if key == "lock" and ly.locked:
+                tone = RED
             if key == "lang":
                 self.text(ly.lang_label, self.fonts.lang, x + (bw - measure(ly.lang_label, self.fonts.lang).w) / 2, mid, tone)
             else:
